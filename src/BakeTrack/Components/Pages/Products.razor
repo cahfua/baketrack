@@ -1,8 +1,997 @@
 @page "/products"
 @attribute [Authorize]
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Authorization
+@using BakeTrack.Models
+@using BakeTrack.Data
+@using Microsoft.EntityFrameworkCore
+
+@inject IDbContextFactory<BakeryDbContext> DbFactory
 
 <PageTitle>Products | BakeTrack</PageTitle>
 
-<h1>Products</h1>
+<div class="container-fluid px-0">
 
-<p class="text-muted">Product and recipe management is scheduled for Sprint 2.</p>
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap justify-content-between
+        align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="mb-1">Products</h1>
+            <p class="text-muted mb-0">
+                Manage bakery products and batch recipes.
+            </p>
+        </div>
+
+        <button class="btn btn-primary" disabled="@(IsBusy || !DataLoaded)" @onclick="CreateProduct">
+            + Add Product
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(SuccessMessage))
+    {
+        <div class="alert alert-success alert-dismissible">
+            @SuccessMessage
+            <button disabled="@IsBusy" type="button" class="btn-close" @onclick="ClearMessage">
+            </button>
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(DatabaseError))
+    {
+        <div class="alert alert-danger" role="alert">@DatabaseError</div>
+    }
+    @if (IsBusy)
+    {
+        <p class="text-muted" role="status">Working with database...</p>
+    }
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-12 col-md-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted">Total Products</div>
+                    <h2 class="mb-0">@ProductList.Count</h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted">Categories</div>
+                    <h2 class="mb-0">
+                        @(ProductList.Select(p => p.Category).Distinct().Count())
+                    </h2>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-md-4">
+            <div class="card h-100 shadow-sm">
+                <div class="card-body">
+                    <div class="text-muted">Completed Recipes</div>
+                    <h2 class="mb-0">
+                        @ProductList.Count(p => p.Recipe.Any())
+                    </h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Search and Filter -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-12 col-md-8">
+                    <input class="form-control" placeholder="Search products..." @bind="SearchTerm"
+                           @bind:event="oninput" />
+                </div>
+
+                <div class="col-12 col-md-4">
+                    <select class="form-select" @bind="CategoryFilter">
+                        <option value="">All Categories</option>
+
+                        @foreach (var category in Categories)
+                        {
+                            <option value="@category">
+                                @category
+                            </option>
+                        }
+                    </select>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Product List -->
+    <div class="card shadow-sm mb-4">
+        <div class="card-header bg-transparent py-3">
+            <h5 class="mb-0">Product Inventory</h5>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Product Name</th>
+                        <th>Category</th>
+                        <th>Batch Yield</th>
+                        <th>Unit Price</th>
+                        <th>Ingredients</th>
+                        <th class="text-end">Actions</th>
+                    </tr>
+                </thead>
+
+                <tbody>
+                    @foreach (var product in FilteredProducts)
+                    {
+                        <tr @key="product.Id">
+                            <td class="fw-semibold">
+                                @product.Name
+                            </td>
+
+                            <td>
+                                <span class="badge bg-secondary">
+                                    @product.Category
+                                </span>
+                            </td>
+
+                            <td>@product.BatchYield units</td>
+                            <td>@product.Price.ToString("C")</td>
+                            <td>@product.Recipe.Count</td>
+
+                            <td>
+                                <div class="d-flex flex-wrap
+                                    justify-content-end gap-2">
+
+                                    <button disabled="@(IsBusy || !DataLoaded)" class="btn btn-sm
+                                        btn-outline-primary" @onclick="() =>
+                                                ViewProduct(product)">
+View
+</button>
+
+                                    <button disabled="@(IsBusy || !DataLoaded)" class="btn btn-sm
+                                        btn-outline-secondary" @onclick="() =>
+                                                EditProduct(product)">
+Edit
+</button>
+
+                                    <AuthorizeView Roles="Admin">
+                                        <Authorized>
+                                            <button disabled="@(IsBusy || !DataLoaded)" class="btn btn-sm
+                                                btn-outline-danger" @onclick="() =>
+                                                        ConfirmDelete(product)">
+Delete
+</button>
+                                        </Authorized>
+                                    </AuthorizeView>
+
+                                </div>
+                            </td>
+                        </tr>
+                    }
+
+                    @if (!FilteredProducts.Any())
+                    {
+                        <tr>
+                            <td colspan="6" class="text-center text-muted py-5">
+                                No products found.
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Product Details -->
+    @if (SelectedProduct is not null)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header d-flex
+                justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    @SelectedProduct.Name — Recipe Details
+                </h5>
+
+                <button disabled="@IsBusy" class="btn-close" @onclick="CloseDetails">
+                </button>
+            </div>
+
+            <div class="card-body">
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-md-3">
+                        <small class="text-muted">Category</small>
+                        <div>@SelectedProduct.Category</div>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <small class="text-muted">Batch Yield</small>
+                        <div>@SelectedProduct.BatchYield units</div>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <small class="text-muted">Unit Price</small>
+                        <div>
+                            @SelectedProduct.Price.ToString("C")
+                        </div>
+                    </div>
+
+                    <div class="col-6 col-md-3">
+                        <small class="text-muted">Batch Value</small>
+                        <div>
+                            @((SelectedProduct.Price *
+                               SelectedProduct.BatchYield).ToString("C"))
+                        </div>
+                    </div>
+                </div>
+
+                <p>@SelectedProduct.Description</p>
+
+                <h6>Ingredients per Batch</h6>
+
+                @if (SelectedProduct.Recipe.Any())
+                {
+                    <div class="table-responsive">
+                        <table class="table table-bordered mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Ingredient</th>
+                                    <th>Required Quantity</th>
+                                    <th>Unit</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var item in SelectedProduct.Recipe)
+                                {
+                                    <tr>
+                                        <td>
+                                            @GetIngredientName(item.IngredientId)
+                                        </td>
+                                        <td>@item.Quantity.ToString("0.###")</td>
+                                        <td>
+                                            @GetIngredientUnit(item.IngredientId)
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted">
+                        No recipe has been configured.
+                    </p>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Create / Edit Form -->
+    @if (ShowForm)
+    {
+        <div class="card shadow-sm mb-4">
+            <div class="card-header d-flex
+                justify-content-between align-items-center">
+                <h5 class="mb-0">
+                    @(IsEditing ? "Edit Product" : "Create Product")
+                </h5>
+
+                <button disabled="@IsBusy" class="btn-close" @onclick="CancelForm">
+                </button>
+            </div>
+
+            <div class="card-body">
+
+                @if (!string.IsNullOrEmpty(FormError))
+                {
+                    <div class="alert alert-danger">
+                        @FormError
+                    </div>
+                }
+
+                <EditForm Model="@ProductForm" OnValidSubmit="SaveProduct" FormName="ProductForm">
+
+                    <DataAnnotationsValidator />
+                    <fieldset disabled="@IsBusy">
+
+                        <div class="row g-3">
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label">
+                                    Product Name *
+                                </label>
+
+                                <InputText class="form-control" @bind-Value="ProductForm.Name" />
+
+                                <ValidationMessage For="@(() =>
+                                                   ProductForm.Name)" />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label">Category *</label>
+
+                                <InputSelect class="form-select" @bind-Value="ProductForm.Category">
+
+                                    <option value="">Select a category</option>
+
+                                    @foreach (var category in Categories)
+                                    {
+                                        <option value="@category">
+                                            @category
+                                        </option>
+                                    }
+
+                                </InputSelect>
+
+                                <ValidationMessage For="@(() =>
+                                                   ProductForm.Category)" />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label">
+                                    Batch Yield *
+                                </label>
+
+                                <InputNumber class="form-control" min="1" @bind-Value="ProductForm.BatchYield" />
+
+                                <small class="text-muted">
+                                    Number of products made in one batch.
+                                </small>
+
+                                <ValidationMessage For="@(() =>
+                                                   ProductForm.BatchYield)" />
+                            </div>
+
+                            <div class="col-12 col-md-6">
+                                <label class="form-label">
+                                    Unit Price *
+                                </label>
+
+                                <div class="input-group">
+                                    <span class="input-group-text">$</span>
+
+                                    <InputNumber class="form-control" min="0" step="0.01" @bind-Value="ProductForm.Price" />
+                                </div>
+
+                                <ValidationMessage For="@(() =>
+                                                   ProductForm.Price)" />
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label">Description</label>
+
+                                <InputTextArea class="form-control" rows="3" @bind-Value="ProductForm.Description" />
+                                <ValidationMessage For="@(() => ProductForm.Description)" />
+                            </div>
+
+                        </div>
+
+                        <hr class="my-4" />
+
+                        <!-- Recipe Builder -->
+                        <div class="d-flex flex-wrap
+                            justify-content-between
+                            align-items-center gap-2 mb-3">
+                            <div>
+                                <h5 class="mb-1">Batch Recipe</h5>
+
+                                <small class="text-muted">
+                                    Specify ingredient quantities required
+                                    to produce one complete batch.
+                                </small>
+                            </div>
+
+                            <button disabled="@IsBusy" type="button" class="btn btn-outline-primary btn-sm"
+                                    @onclick="AddIngredient">
+                                + Add Ingredient
+                            </button>
+                        </div>
+
+                        @if (!ProductForm.Recipe.Any())
+                        {
+                            <div class="border rounded text-center
+                                text-muted p-4 mb-3">
+                                No ingredients added. Click Add Ingredient
+                                to start building the recipe.
+                            </div>
+                        }
+
+                        @foreach (var item in ProductForm.Recipe)
+                        {
+                            <div class="row g-2 align-items-end
+                                border rounded p-3 mx-0 mb-3" @key="item">
+
+                                <div class="col-12 col-md-5">
+                                    <label class="form-label">
+                                        Ingredient
+                                    </label>
+
+                                    <InputSelect class="form-select" @bind-Value="item.IngredientId">
+
+                                        <option value="0">
+                                            Select an ingredient
+                                        </option>
+
+                                        @foreach (var ingredient in Ingredients)
+                                        {
+                                            <option value="@ingredient.Id">
+                                                @ingredient.Name
+                                            </option>
+                                        }
+
+                                    </InputSelect>
+                                </div>
+
+                                <div class="col-6 col-md-3">
+                                    <label class="form-label">
+                                        Batch Quantity
+                                    </label>
+
+                                    <InputNumber class="form-control" min="0.001" step="0.001" @bind-Value="item.Quantity" />
+                                </div>
+
+                                <div class="col-6 col-md-2">
+                                    <label class="form-label">Unit</label>
+
+                                    <input class="form-control" value="@GetIngredientUnit(
+                                               item.IngredientId)" readonly />
+                                </div>
+
+                                <div class="col-12 col-md-2">
+                                    <button disabled="@IsBusy" type="button" class="btn btn-outline-danger w-100" @onclick="() =>
+                                                RemoveIngredient(item)">
+Remove
+</button>
+                                </div>
+
+                            </div>
+                        }
+
+                        <div class="d-flex justify-content-end gap-2 mt-4">
+
+                            <button disabled="@IsBusy" type="button" class="btn btn-secondary" @onclick="CancelForm">
+                                Cancel
+                            </button>
+
+                            <button disabled="@(IsBusy || !DataLoaded)" type="submit" class="btn btn-primary">
+                                @(IsEditing ? "Save Changes" : "Create Product")
+                            </button>
+
+                        </div>
+                    </fieldset>
+                </EditForm>
+            </div>
+        </div>
+    }
+
+    <!-- Delete Confirmation -->
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            @if (ProductToDelete is not null)
+            {
+                <div class="modal d-block" style="background: rgba(0,0,0,0.5);" role="dialog" aria-modal="true"
+                     aria-labelledby="deleteTitle">
+
+                    <div class="modal-dialog modal-dialog-centered">
+                        <div class="modal-content">
+
+                            <div class="modal-header">
+                                <h5 class="modal-title" id="deleteTitle">
+                                    Delete Product
+                                </h5>
+
+                                <button disabled="@IsBusy" class="btn-close" @onclick="CancelDelete">
+                                </button>
+                            </div>
+
+                            <div class="modal-body">
+                                <p>
+                                    Are you sure you want to delete
+                                    <strong>@ProductToDelete.Name</strong>?
+                                </p>
+
+                                @if (!string.IsNullOrEmpty(DeleteError))
+                                {
+                                    <div class="alert alert-danger">@DeleteError</div>
+                                }
+                                <p class="text-danger mb-0">
+                                    This will also remove its recipe.
+                                    This action cannot be undone.
+                                </p>
+                            </div>
+
+                            <div class="modal-footer">
+                                <button disabled="@IsBusy" class="btn btn-secondary" @onclick="CancelDelete">
+                                    Cancel
+                                </button>
+
+                                <button disabled="@(IsBusy || !DataLoaded)" class="btn btn-danger" @onclick="DeleteProduct">
+                                    Delete Product
+                                </button>
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+            }
+        </Authorized>
+    </AuthorizeView>
+
+</div>
+
+@code {
+
+    private bool IsBusy;
+    private bool DataLoaded;
+    private string DatabaseError = "";
+    private string DeleteError = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        IsBusy = true;
+        try
+        {
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = "Unable to load database records. Check the connection and reload the page.";
+            Console.Error.WriteLine(ex);
+        }
+        finally { IsBusy = false; }
+    }
+
+    private async Task LoadDataAsync()
+    {
+        await using var context = await DbFactory.CreateDbContextAsync();
+
+        // Materialize first so unit conversion also works if Unit is an enum.
+        var ingredientRows = await context.Ingredients.AsNoTracking()
+            .OrderBy(i => i.Name).ToListAsync();
+        var ingredients = ingredientRows.Select(i => new IngredientModel
+        {
+            Id = i.Id,
+            Name = i.Name,
+            Unit = Convert.ToString(i.Unit) ?? ""
+        }).ToList();
+
+        var products = await context.Products.AsNoTracking()
+            .Select(p => new ProductModel
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Category = p.Category,
+                Description = p.Description,
+                BatchYield = p.BatchYield,
+                Price = p.Price,
+                Recipe = p.RecipeIngredients.Select(r => new RecipeIngredientModel
+                {
+                    IngredientId = r.IngredientId,
+                    Quantity = r.QuantityRequired
+                }).ToList()
+            }).ToListAsync();
+
+        Ingredients = ingredients;
+        ProductList = products;
+        DataLoaded = true;
+        DatabaseError = "";
+    }
+
+    private async Task RefreshAfterWriteAsync()
+    {
+        try { await LoadDataAsync(); }
+        catch (Exception ex)
+        {
+            DataLoaded = false;
+            DatabaseError = "Changes were saved, but refreshing the list failed. Reload the page before making more changes.";
+            Console.Error.WriteLine(ex);
+        }
+    }
+
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationStateTask
+    { get; set; } = default!;
+
+    private string SearchTerm = "";
+    private string CategoryFilter = "";
+    private string SuccessMessage = "";
+    private string FormError = "";
+
+    private bool ShowForm;
+    private bool IsEditing;
+
+    private ProductModel ProductForm = new();
+    private ProductModel? SelectedProduct;
+    private ProductModel? ProductToDelete;
+
+    private readonly List<string> DefaultCategories = new()
+    {
+        "Bread",
+        "Pastries",
+        "Cakes",
+        "Cookies",
+        "Muffins",
+        "Other"
+    };
+
+    private IEnumerable<string> Categories => DefaultCategories
+        .Concat(ProductList.Select(p => p.Category))
+        .Where(c => !string.IsNullOrWhiteSpace(c))
+        .Distinct().OrderBy(c => c);
+
+    private List<IngredientModel> Ingredients = new();
+
+    private List<ProductModel> ProductList = new();
+
+    // Search and category filtering
+
+    private IEnumerable<ProductModel> FilteredProducts =>
+        ProductList.Where(p =>
+            (string.IsNullOrWhiteSpace(SearchTerm) ||
+             p.Name.Contains(
+                 SearchTerm,
+                 StringComparison.OrdinalIgnoreCase)) &&
+
+            (string.IsNullOrWhiteSpace(CategoryFilter) ||
+             p.Category == CategoryFilter))
+        .OrderBy(p => p.Name);
+
+    private void CreateProduct()
+    {
+        ProductForm = new ProductModel
+        {
+            BatchYield = 1
+        };
+
+        IsEditing = false;
+        ShowForm = true;
+        SelectedProduct = null;
+        FormError = "";
+        SuccessMessage = "";
+    }
+
+    private void EditProduct(ProductModel product)
+    {
+        // Copy the product so unsaved changes do not modify
+        // the original product or recipe.
+
+        ProductForm = new ProductModel
+        {
+            Id = product.Id,
+            Name = product.Name,
+            Category = product.Category,
+            BatchYield = product.BatchYield,
+            Price = product.Price,
+            Description = product.Description,
+
+            Recipe = product.Recipe.Select(item =>
+                new RecipeIngredientModel
+                {
+                    IngredientId = item.IngredientId,
+                    Quantity = item.Quantity
+                }).ToList()
+        };
+
+        IsEditing = true;
+        ShowForm = true;
+        SelectedProduct = null;
+        FormError = "";
+        SuccessMessage = "";
+    }
+
+    private async Task SaveProduct()
+    {
+        if (IsBusy || !DataLoaded) return;
+        FormError = "";
+        SuccessMessage = "";
+
+        ProductForm.Name = ProductForm.Name.Trim();
+
+        if (string.IsNullOrWhiteSpace(ProductForm.Name))
+        {
+            FormError = "Product name is required.";
+            return;
+        }
+
+        if (!Categories.Contains(ProductForm.Category))
+        {
+            FormError = "Please select a valid category.";
+            return;
+        }
+
+        // Prevent duplicate product names.
+
+        if (ProductList.Any(p =>
+            p.Id != ProductForm.Id &&
+            p.Name.Equals(ProductForm.Name,
+                StringComparison.OrdinalIgnoreCase)))
+        {
+            FormError = "A product with this name already exists.";
+            return;
+        }
+
+        // Validate recipe ingredients.
+
+        if (ProductForm.Recipe.Any(item =>
+            !Ingredients.Any(i => i.Id == item.IngredientId)))
+        {
+            FormError = "Please select a valid ingredient for every recipe row.";
+            return;
+        }
+
+        if (ProductForm.Recipe.Any(item => item.Quantity <= 0))
+        {
+            FormError = "Ingredient quantities must be greater than zero.";
+            return;
+        }
+
+        if (ProductForm.Recipe
+            .GroupBy(item => item.IngredientId)
+            .Any(group => group.Count() > 1))
+        {
+            FormError = "An ingredient cannot appear more than once in a recipe.";
+            return;
+        }
+
+        if (ProductForm.Recipe.Any(r => r.Quantity > 999999999999999.999m ||
+            decimal.Round(r.Quantity, 3) != r.Quantity))
+        {
+            FormError = "Recipe quantities must fit the database precision (up to 3 decimal places).";
+            return;
+        }
+        if (decimal.Round(ProductForm.Price, 2) != ProductForm.Price)
+        {
+            FormError = "Price must have no more than two decimal places.";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await using var context = await DbFactory.CreateDbContextAsync();
+            var form = ProductForm;
+            var names = await context.Products.AsNoTracking()
+                .Where(p => p.Id != form.Id).Select(p => p.Name).ToListAsync();
+            if (names.Any(n => n.Equals(form.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                FormError = "A product with this name already exists.";
+                return;
+            }
+
+            var ingredientIds = form.Recipe.Select(r => r.IngredientId).ToList();
+            var validCount = await context.Ingredients.CountAsync(i => ingredientIds.Contains(i.Id));
+            if (validCount != ingredientIds.Count)
+            {
+                FormError = "An ingredient no longer exists. Reload the page and try again.";
+                return;
+            }
+
+            Product product;
+            if (IsEditing)
+            {
+                var existing = await context.Products.Include(p => p.RecipeIngredients)
+                    .SingleOrDefaultAsync(p => p.Id == form.Id);
+                if (existing is null)
+                {
+                    FormError = "This product no longer exists.";
+                    return;
+                }
+                product = existing;
+            }
+            else
+            {
+                product = new Product();
+                context.Products.Add(product);
+            }
+
+            product.Name = form.Name;
+            product.Category = form.Category;
+            product.Description = form.Description;
+            product.BatchYield = form.BatchYield;
+            product.Price = form.Price;
+
+            // Keep existing recipe rows where possible to avoid unique-key conflicts.
+            var desired = form.Recipe.ToDictionary(r => r.IngredientId);
+            foreach (var row in product.RecipeIngredients.ToList())
+            {
+                if (desired.TryGetValue(row.IngredientId, out var item))
+                {
+                    row.QuantityRequired = item.Quantity;
+                    desired.Remove(row.IngredientId);
+                }
+                else
+                {
+                    context.RecipeIngredients.Remove(row);
+                }
+            }
+            foreach (var item in desired.Values)
+            {
+                product.RecipeIngredients.Add(new RecipeIngredient
+                {
+                    IngredientId = item.IngredientId,
+                    QuantityRequired = item.Quantity
+                });
+            }
+
+            // EF saves product and recipe changes together in one transaction.
+            await context.SaveChangesAsync();
+            SuccessMessage = $"{product.Name} was {(IsEditing ? "updated" : "created")} successfully.";
+            ShowForm = false;
+            SelectedProduct = null;
+            await RefreshAfterWriteAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            FormError = "Unable to save the product. A database constraint or concurrent change may be responsible.";
+            Console.Error.WriteLine(ex);
+        }
+        catch (Exception ex)
+        {
+            FormError = "Unable to save the product. Check the database connection.";
+            Console.Error.WriteLine(ex);
+        }
+        finally { IsBusy = false; }
+    }
+
+    private void ViewProduct(ProductModel product)
+    {
+        SelectedProduct = SelectedProduct?.Id == product.Id
+            ? null
+            : product;
+    }
+
+    private void CloseDetails()
+    {
+        SelectedProduct = null;
+    }
+
+    private void AddIngredient()
+    {
+        ProductForm.Recipe.Add(new RecipeIngredientModel());
+    }
+
+    private void RemoveIngredient(RecipeIngredientModel item)
+    {
+        ProductForm.Recipe.Remove(item);
+    }
+
+    private string GetIngredientName(int ingredientId)
+    {
+        return Ingredients.FirstOrDefault(
+            i => i.Id == ingredientId)?.Name ?? "Unknown";
+    }
+
+    private string GetIngredientUnit(int ingredientId)
+    {
+        return Ingredients.FirstOrDefault(
+            i => i.Id == ingredientId)?.Unit ?? "";
+    }
+
+    private void ConfirmDelete(ProductModel product)
+    {
+        if (IsBusy || !DataLoaded) return;
+        DeleteError = "";
+        ProductToDelete = product;
+    }
+
+    private void CancelDelete()
+    {
+        ProductToDelete = null;
+    }
+
+    private async Task DeleteProduct()
+    {
+        if (IsBusy || !DataLoaded || ProductToDelete is null) return;
+        IsBusy = true;
+        DeleteError = "";
+        SuccessMessage = "";
+        try
+        {
+            var authState = await AuthenticationStateTask;
+            if (!authState.User.IsInRole("Admin"))
+            {
+                DeleteError = "Only administrators can delete products.";
+                return;
+            }
+
+            var id = ProductToDelete.Id;
+            await using var context = await DbFactory.CreateDbContextAsync();
+            var product = await context.Products.Include(p => p.RecipeIngredients)
+                .SingleOrDefaultAsync(p => p.Id == id);
+            if (product is null)
+            {
+                DeleteError = "This product no longer exists. Reload the page.";
+                return;
+            }
+            if (await context.ProductionRecords.AnyAsync(r => r.ProductId == id))
+            {
+                DeleteError = "This product has production records and cannot be deleted.";
+                return;
+            }
+
+            context.RecipeIngredients.RemoveRange(product.RecipeIngredients);
+            context.Products.Remove(product);
+            await context.SaveChangesAsync();
+
+            if (SelectedProduct?.Id == id) SelectedProduct = null;
+            if (ShowForm && ProductForm.Id == id) CancelForm();
+            SuccessMessage = $"{product.Name} was deleted successfully.";
+            ProductToDelete = null;
+            await RefreshAfterWriteAsync();
+        }
+        catch (DbUpdateException ex)
+        {
+            DeleteError = "Unable to delete this product. It may be referenced by another record.";
+            Console.Error.WriteLine(ex);
+        }
+        catch (Exception ex)
+        {
+            DeleteError = "Unable to delete the product. Check the database connection.";
+            Console.Error.WriteLine(ex);
+        }
+        finally { IsBusy = false; }
+    }
+
+    private void CancelForm()
+    {
+        ShowForm = false;
+        FormError = "";
+        ProductForm = new();
+    }
+
+    private void ClearMessage()
+    {
+        SuccessMessage = "";
+    }
+
+    // UI models keep unsaved form edits separate from tracked database entities.
+
+    private class ProductModel
+    {
+        public int Id { get; set; }
+
+        [Required(ErrorMessage = "Product name is required.")]
+        [StringLength(100)]
+        public string Name { get; set; } = "";
+
+        [Required(ErrorMessage = "Category is required.")]
+        public string Category { get; set; } = "";
+
+        [Range(1, int.MaxValue,
+            ErrorMessage = "Batch yield must be at least 1.")]
+        public int BatchYield { get; set; } = 1;
+
+        [Range(typeof(decimal), "0", "999999",
+            ErrorMessage = "Enter a valid price.")]
+        public decimal Price { get; set; }
+
+        [StringLength(500)]
+        public string Description { get; set; } = "";
+
+        public List<RecipeIngredientModel> Recipe { get; set; }
+            = new();
+    }
+
+    private class RecipeIngredientModel
+    {
+        public int IngredientId { get; set; }
+
+        public decimal Quantity { get; set; } = 1;
+    }
+
+    private class IngredientModel
+    {
+        public int Id { get; set; }
+
+        public string Name { get; set; } = "";
+
+        public string Unit { get; set; } = "";
+    }
+}
