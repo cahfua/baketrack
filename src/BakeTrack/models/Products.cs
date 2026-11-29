@@ -17,12 +17,14 @@ public class Product
     [Range(1, 100000, ErrorMessage = "Batch yield must be at least 1.")]
     public int BatchYield { get; set; } = 1;
 
-    [Range(typeof(decimal), "0", "999999999999.99", ErrorMessage = "Price must be 0 or greater.")]
+    [Range(typeof(decimal), "0", "999999999999.99",
+        ErrorMessage = "Price must be 0 or greater.")]
     public decimal Price { get; set; }
 
     [StringLength(500, ErrorMessage = "Description cannot exceed 500 characters.")]
     public string Description { get; set; } = string.Empty;
 
     public List<RecipeIngredient> RecipeIngredients { get; set; } = new();
+
     public List<ProductionRecord> ProductionRecords { get; set; } = new();
 }
