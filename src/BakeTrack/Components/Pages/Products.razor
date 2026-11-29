@@ -2,14 +2,13 @@
 @attribute [Authorize]
 @rendermode InteractiveServer
 
-@using System.ComponentModel.DataAnnotations
 @using Microsoft.AspNetCore.Components.Forms
 @using Microsoft.AspNetCore.Components.Authorization
 @using BakeTrack.Models
-@using BakeTrack.Data
-@using Microsoft.EntityFrameworkCore
+@using BakeTrack.Services
 
-@inject IDbContextFactory<BakeryDbContext> DbFactory
+@inject ProductService ProductsService
+@inject IngredientService IngredientsService
 
 <PageTitle>Products | BakeTrack</PageTitle>
 
@@ -45,7 +44,7 @@
     }
     @if (IsBusy)
     {
-        <p class="text-muted" role="status">Working with database...</p>
+        <p class="text-muted" role="status">Loading or saving data...</p>
     }
 
     <!-- Summary Cards -->
@@ -75,7 +74,7 @@
                 <div class="card-body">
                     <div class="text-muted">Completed Recipes</div>
                     <h2 class="mb-0">
-                        @ProductList.Count(p => p.Recipe.Any())
+                        @(ProductList.Count(p => p.IngredientCount > 0))
                     </h2>
                 </div>
             </div>
@@ -142,7 +141,7 @@
 
                             <td>@product.BatchYield units</td>
                             <td>@product.Price.ToString("C")</td>
-                            <td>@product.Recipe.Count</td>
+                            <td>@product.IngredientCount</td>
 
                             <td>
                                 <div class="d-flex flex-wrap
@@ -234,7 +233,7 @@ Delete
 
                 <h6>Ingredients per Batch</h6>
 
-                @if (SelectedProduct.Recipe.Any())
+                @if (SelectedProduct.RecipeIngredients.Any())
                 {
                     <div class="table-responsive">
                         <table class="table table-bordered mb-0">
@@ -247,15 +246,15 @@ Delete
                             </thead>
 
                             <tbody>
-                                @foreach (var item in SelectedProduct.Recipe)
+                                @foreach (var item in SelectedProduct.RecipeIngredients)
                                 {
                                     <tr>
                                         <td>
-                                            @GetIngredientName(item.IngredientId)
+                                            @item.IngredientName
                                         </td>
-                                        <td>@item.Quantity.ToString("0.###")</td>
+                                        <td>@item.QuantityRequired.ToString("0.###")</td>
                                         <td>
-                                            @GetIngredientUnit(item.IngredientId)
+                                            @item.Unit
                                         </td>
                                     </tr>
                                 }
@@ -296,7 +295,7 @@ Delete
                     </div>
                 }
 
-                <EditForm Model="@ProductForm" OnValidSubmit="SaveProduct" FormName="ProductForm">
+                <EditForm @key="ProductForm" Model="@ProductForm" OnValidSubmit="SaveProduct" FormName="ProductForm">
 
                     <DataAnnotationsValidator />
                     <fieldset disabled="@IsBusy">
@@ -339,7 +338,7 @@ Delete
                                     Batch Yield *
                                 </label>
 
-                                <InputNumber class="form-control" min="1" @bind-Value="ProductForm.BatchYield" />
+                                <InputNumber class="form-control" min="1" max="100000" @bind-Value="ProductForm.BatchYield" />
 
                                 <small class="text-muted">
                                     Number of products made in one batch.
@@ -394,7 +393,7 @@ Delete
                             </button>
                         </div>
 
-                        @if (!ProductForm.Recipe.Any())
+                        @if (!ProductForm.RecipeIngredients.Any())
                         {
                             <div class="border rounded text-center
                                 text-muted p-4 mb-3">
@@ -403,7 +402,7 @@ Delete
                             </div>
                         }
 
-                        @foreach (var item in ProductForm.Recipe)
+                        @foreach (var item in ProductForm.RecipeIngredients)
                         {
                             <div class="row g-2 align-items-end
                                 border rounded p-3 mx-0 mb-3" @key="item">
@@ -434,14 +433,13 @@ Delete
                                         Batch Quantity
                                     </label>
 
-                                    <InputNumber class="form-control" min="0.001" step="0.001" @bind-Value="item.Quantity" />
+                                    <InputNumber class="form-control" min="0.001" step="0.001" @bind-Value="item.QuantityRequired" />
                                 </div>
 
                                 <div class="col-6 col-md-2">
                                     <label class="form-label">Unit</label>
 
-                                    <input class="form-control" value="@GetIngredientUnit(
-                                               item.IngredientId)" readonly />
+                                    <input class="form-control" value="@(GetIngredientUnit(item.IngredientId))" readonly />
                                 </div>
 
                                 <div class="col-12 col-md-2">
@@ -527,22 +525,46 @@ Remove
 </div>
 
 @code {
+    [CascadingParameter]
+    private Task<AuthenticationState> AuthenticationStateTask { get; set; } = default!;
 
     private bool IsBusy;
     private bool DataLoaded;
+    private bool ShowForm;
+    private bool IsEditing;
     private string DatabaseError = "";
     private string DeleteError = "";
+    private string SearchTerm = "";
+    private string CategoryFilter = "";
+    private string SuccessMessage = "";
+    private string FormError = "";
+
+    private List<ProductSummary> ProductList = new();
+    private List<Ingredient> Ingredients = new();
+    private ProductInput ProductForm = new();
+    private ProductDetail? SelectedProduct;
+    private ProductSummary? ProductToDelete;
+
+    // Include existing categories so older products remain editable.
+    private IEnumerable<string> Categories => ProductService.SuggestedCategories
+        .Concat(ProductList.Select(p => p.Category))
+        .Append(ProductForm.Category)
+        .Where(c => !string.IsNullOrWhiteSpace(c))
+        .Distinct().OrderBy(c => c);
+
+    private IEnumerable<ProductSummary> FilteredProducts => ProductList
+        .Where(p => (string.IsNullOrWhiteSpace(SearchTerm) ||
+                     p.Name.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase)) &&
+                    (string.IsNullOrWhiteSpace(CategoryFilter) || p.Category == CategoryFilter))
+        .OrderBy(p => p.Name);
 
     protected override async Task OnInitializedAsync()
     {
         IsBusy = true;
-        try
-        {
-            await LoadDataAsync();
-        }
+        try { await LoadDataAsync(); }
         catch (Exception ex)
         {
-            DatabaseError = "Unable to load database records. Check the connection and reload the page.";
+            DatabaseError = "Unable to load products or ingredients. Reload the page to try again.";
             Console.Error.WriteLine(ex);
         }
         finally { IsBusy = false; }
@@ -550,36 +572,10 @@ Remove
 
     private async Task LoadDataAsync()
     {
-        await using var context = await DbFactory.CreateDbContextAsync();
-
-        // Materialize first so unit conversion also works if Unit is an enum.
-        var ingredientRows = await context.Ingredients.AsNoTracking()
-            .OrderBy(i => i.Name).ToListAsync();
-        var ingredients = ingredientRows.Select(i => new IngredientModel
-        {
-            Id = i.Id,
-            Name = i.Name,
-            Unit = Convert.ToString(i.Unit) ?? ""
-        }).ToList();
-
-        var products = await context.Products.AsNoTracking()
-            .Select(p => new ProductModel
-            {
-                Id = p.Id,
-                Name = p.Name,
-                Category = p.Category,
-                Description = p.Description,
-                BatchYield = p.BatchYield,
-                Price = p.Price,
-                Recipe = p.RecipeIngredients.Select(r => new RecipeIngredientModel
-                {
-                    IngredientId = r.IngredientId,
-                    Quantity = r.QuantityRequired
-                }).ToList()
-            }).ToListAsync();
-
-        Ingredients = ingredients;
+        var products = await ProductsService.GetAllAsync();
+        var ingredients = await IngredientsService.GetAllAsync();
         ProductList = products;
+        Ingredients = ingredients;
         DataLoaded = true;
         DatabaseError = "";
     }
@@ -595,61 +591,10 @@ Remove
         }
     }
 
-    [CascadingParameter]
-    private Task<AuthenticationState> AuthenticationStateTask
-    { get; set; } = default!;
-
-    private string SearchTerm = "";
-    private string CategoryFilter = "";
-    private string SuccessMessage = "";
-    private string FormError = "";
-
-    private bool ShowForm;
-    private bool IsEditing;
-
-    private ProductModel ProductForm = new();
-    private ProductModel? SelectedProduct;
-    private ProductModel? ProductToDelete;
-
-    private readonly List<string> DefaultCategories = new()
-    {
-        "Bread",
-        "Pastries",
-        "Cakes",
-        "Cookies",
-        "Muffins",
-        "Other"
-    };
-
-    private IEnumerable<string> Categories => DefaultCategories
-        .Concat(ProductList.Select(p => p.Category))
-        .Where(c => !string.IsNullOrWhiteSpace(c))
-        .Distinct().OrderBy(c => c);
-
-    private List<IngredientModel> Ingredients = new();
-
-    private List<ProductModel> ProductList = new();
-
-    // Search and category filtering
-
-    private IEnumerable<ProductModel> FilteredProducts =>
-        ProductList.Where(p =>
-            (string.IsNullOrWhiteSpace(SearchTerm) ||
-             p.Name.Contains(
-                 SearchTerm,
-                 StringComparison.OrdinalIgnoreCase)) &&
-
-            (string.IsNullOrWhiteSpace(CategoryFilter) ||
-             p.Category == CategoryFilter))
-        .OrderBy(p => p.Name);
-
     private void CreateProduct()
     {
-        ProductForm = new ProductModel
-        {
-            BatchYield = 1
-        };
-
+        if (IsBusy || !DataLoaded) return;
+        ProductForm = new ProductInput { BatchYield = 1 };
         IsEditing = false;
         ShowForm = true;
         SelectedProduct = null;
@@ -657,234 +602,167 @@ Remove
         SuccessMessage = "";
     }
 
-    private void EditProduct(ProductModel product)
-    {
-        // Copy the product so unsaved changes do not modify
-        // the original product or recipe.
-
-        ProductForm = new ProductModel
-        {
-            Id = product.Id,
-            Name = product.Name,
-            Category = product.Category,
-            BatchYield = product.BatchYield,
-            Price = product.Price,
-            Description = product.Description,
-
-            Recipe = product.Recipe.Select(item =>
-                new RecipeIngredientModel
-                {
-                    IngredientId = item.IngredientId,
-                    Quantity = item.Quantity
-                }).ToList()
-        };
-
-        IsEditing = true;
-        ShowForm = true;
-        SelectedProduct = null;
-        FormError = "";
-        SuccessMessage = "";
-    }
-
-    private async Task SaveProduct()
+    private async Task EditProduct(ProductSummary product)
     {
         if (IsBusy || !DataLoaded) return;
-        FormError = "";
-        SuccessMessage = "";
-
-        ProductForm.Name = ProductForm.Name.Trim();
-
-        if (string.IsNullOrWhiteSpace(ProductForm.Name))
-        {
-            FormError = "Product name is required.";
-            return;
-        }
-
-        if (!Categories.Contains(ProductForm.Category))
-        {
-            FormError = "Please select a valid category.";
-            return;
-        }
-
-        // Prevent duplicate product names.
-
-        if (ProductList.Any(p =>
-            p.Id != ProductForm.Id &&
-            p.Name.Equals(ProductForm.Name,
-                StringComparison.OrdinalIgnoreCase)))
-        {
-            FormError = "A product with this name already exists.";
-            return;
-        }
-
-        // Validate recipe ingredients.
-
-        if (ProductForm.Recipe.Any(item =>
-            !Ingredients.Any(i => i.Id == item.IngredientId)))
-        {
-            FormError = "Please select a valid ingredient for every recipe row.";
-            return;
-        }
-
-        if (ProductForm.Recipe.Any(item => item.Quantity <= 0))
-        {
-            FormError = "Ingredient quantities must be greater than zero.";
-            return;
-        }
-
-        if (ProductForm.Recipe
-            .GroupBy(item => item.IngredientId)
-            .Any(group => group.Count() > 1))
-        {
-            FormError = "An ingredient cannot appear more than once in a recipe.";
-            return;
-        }
-
-        if (ProductForm.Recipe.Any(r => r.Quantity > 999999999999999.999m ||
-            decimal.Round(r.Quantity, 3) != r.Quantity))
-        {
-            FormError = "Recipe quantities must fit the database precision (up to 3 decimal places).";
-            return;
-        }
-        if (decimal.Round(ProductForm.Price, 2) != ProductForm.Price)
-        {
-            FormError = "Price must have no more than two decimal places.";
-            return;
-        }
-
         IsBusy = true;
+        DatabaseError = "";
         try
         {
-            await using var context = await DbFactory.CreateDbContextAsync();
-            var form = ProductForm;
-            var names = await context.Products.AsNoTracking()
-                .Where(p => p.Id != form.Id).Select(p => p.Name).ToListAsync();
-            if (names.Any(n => n.Equals(form.Name, StringComparison.OrdinalIgnoreCase)))
+            var detail = await ProductsService.GetByIdAsync(product.Id);
+            if (detail is null)
             {
-                FormError = "A product with this name already exists.";
+                DatabaseError = "The selected product no longer exists. Reload the page.";
                 return;
             }
-
-            var ingredientIds = form.Recipe.Select(r => r.IngredientId).ToList();
-            var validCount = await context.Ingredients.CountAsync(i => ingredientIds.Contains(i.Id));
-            if (validCount != ingredientIds.Count)
+            ProductForm = new ProductInput
             {
-                FormError = "An ingredient no longer exists. Reload the page and try again.";
-                return;
-            }
-
-            Product product;
-            if (IsEditing)
-            {
-                var existing = await context.Products.Include(p => p.RecipeIngredients)
-                    .SingleOrDefaultAsync(p => p.Id == form.Id);
-                if (existing is null)
-                {
-                    FormError = "This product no longer exists.";
-                    return;
-                }
-                product = existing;
-            }
-            else
-            {
-                product = new Product();
-                context.Products.Add(product);
-            }
-
-            product.Name = form.Name;
-            product.Category = form.Category;
-            product.Description = form.Description;
-            product.BatchYield = form.BatchYield;
-            product.Price = form.Price;
-
-            // Keep existing recipe rows where possible to avoid unique-key conflicts.
-            var desired = form.Recipe.ToDictionary(r => r.IngredientId);
-            foreach (var row in product.RecipeIngredients.ToList())
-            {
-                if (desired.TryGetValue(row.IngredientId, out var item))
-                {
-                    row.QuantityRequired = item.Quantity;
-                    desired.Remove(row.IngredientId);
-                }
-                else
-                {
-                    context.RecipeIngredients.Remove(row);
-                }
-            }
-            foreach (var item in desired.Values)
-            {
-                product.RecipeIngredients.Add(new RecipeIngredient
+                Id = detail.Id,
+                Name = detail.Name,
+                Category = detail.Category,
+                BatchYield = detail.BatchYield,
+                Price = detail.Price,
+                Description = detail.Description,
+                RecipeIngredients = detail.RecipeIngredients.Select(item => new RecipeIngredientInput
                 {
                     IngredientId = item.IngredientId,
-                    QuantityRequired = item.Quantity
-                });
-            }
-
-            // EF saves product and recipe changes together in one transaction.
-            await context.SaveChangesAsync();
-            SuccessMessage = $"{product.Name} was {(IsEditing ? "updated" : "created")} successfully.";
-            ShowForm = false;
+                    QuantityRequired = item.QuantityRequired
+                }).ToList()
+            };
+            IsEditing = true;
+            ShowForm = true;
             SelectedProduct = null;
-            await RefreshAfterWriteAsync();
-        }
-        catch (DbUpdateException ex)
-        {
-            FormError = "Unable to save the product. A database constraint or concurrent change may be responsible.";
-            Console.Error.WriteLine(ex);
+            FormError = "";
+            SuccessMessage = "";
         }
         catch (Exception ex)
         {
-            FormError = "Unable to save the product. Check the database connection.";
+            DatabaseError = "Unable to load the selected product.";
             Console.Error.WriteLine(ex);
         }
         finally { IsBusy = false; }
     }
 
-    private void ViewProduct(ProductModel product)
+    private async Task SaveProduct()
     {
-        SelectedProduct = SelectedProduct?.Id == product.Id
-            ? null
-            : product;
+        if (IsBusy || !DataLoaded || !ShowForm) return;
+        FormError = "";
+        SuccessMessage = "";
+
+        // Preflight recipe rows before updating product information. The service
+        // also validates these rules against current database records.
+        var items = ProductForm.RecipeIngredients;
+        if (items.Any(i => !Ingredients.Any(x => x.Id == i.IngredientId)))
+        {
+            FormError = "Please select a valid ingredient for every recipe row.";
+            return;
+        }
+        if (items.Any(i => i.QuantityRequired < 0.001m || i.QuantityRequired > 999999999999.999m))
+        {
+            FormError = "Recipe quantities must be between 0.001 and 999999999999.999.";
+            return;
+        }
+        if (items.GroupBy(i => i.IngredientId).Any(g => g.Count() > 1))
+        {
+            FormError = "Each ingredient can only appear once in a product recipe.";
+            return;
+        }
+
+        IsBusy = true;
+        var productUpdated = false;
+        try
+        {
+            if (IsEditing)
+            {
+                var result = await ProductsService.UpdateAsync(ProductForm);
+                if (!result.Success)
+                {
+                    FormError = result.ErrorMessage ?? "Unable to update product.";
+                    return;
+                }
+                productUpdated = true;
+                // UpdateAsync does not save recipes. This is a separate write.
+                var recipeResult = await ProductsService.SaveRecipeAsync(ProductForm.Id, items);
+                if (!recipeResult.Success)
+                {
+                    FormError = "Product information was saved, but the recipe was not. " +
+                        (recipeResult.ErrorMessage ?? "Please correct the recipe and retry.");
+                    await RefreshAfterWriteAsync();
+                    return;
+                }
+            }
+            else
+            {
+                var result = await ProductsService.CreateAsync(ProductForm);
+                if (!result.Success)
+                {
+                    FormError = result.ErrorMessage ?? "Unable to create product.";
+                    return;
+                }
+            }
+            SuccessMessage = $"{ProductForm.Name.Trim()} was {(IsEditing ? "updated" : "created")} successfully.";
+            CancelForm();
+            SelectedProduct = null;
+            await RefreshAfterWriteAsync();
+        }
+        catch (Exception ex)
+        {
+            FormError = productUpdated
+                ? "Product information was saved, but the recipe save could not be confirmed. Review the recipe before retrying."
+                : "Unable to confirm the save. Check the connection and verify the product before retrying.";
+            Console.Error.WriteLine(ex);
+            if (productUpdated) await RefreshAfterWriteAsync();
+        }
+        finally { IsBusy = false; }
     }
 
-    private void CloseDetails()
+    private async Task ViewProduct(ProductSummary product)
     {
-        SelectedProduct = null;
+        if (IsBusy || !DataLoaded) return;
+        if (SelectedProduct?.Id == product.Id)
+        {
+            SelectedProduct = null;
+            return;
+        }
+        IsBusy = true;
+        DatabaseError = "";
+        try
+        {
+            SelectedProduct = await ProductsService.GetByIdAsync(product.Id);
+            if (SelectedProduct is null)
+                DatabaseError = "The selected product no longer exists. Reload the page.";
+        }
+        catch (Exception ex)
+        {
+            DatabaseError = "Unable to load recipe details.";
+            Console.Error.WriteLine(ex);
+        }
+        finally { IsBusy = false; }
     }
+
+    private void CloseDetails() => SelectedProduct = null;
 
     private void AddIngredient()
     {
-        ProductForm.Recipe.Add(new RecipeIngredientModel());
+        if (!IsBusy) ProductForm.RecipeIngredients.Add(new RecipeIngredientInput { QuantityRequired = 1 });
     }
 
-    private void RemoveIngredient(RecipeIngredientModel item)
+    private void RemoveIngredient(RecipeIngredientInput item)
     {
-        ProductForm.Recipe.Remove(item);
+        if (!IsBusy) ProductForm.RecipeIngredients.Remove(item);
     }
 
-    private string GetIngredientName(int ingredientId)
-    {
-        return Ingredients.FirstOrDefault(
-            i => i.Id == ingredientId)?.Name ?? "Unknown";
-    }
+    private string GetIngredientUnit(int ingredientId) =>
+        Ingredients.FirstOrDefault(i => i.Id == ingredientId)?.Unit ?? "";
 
-    private string GetIngredientUnit(int ingredientId)
-    {
-        return Ingredients.FirstOrDefault(
-            i => i.Id == ingredientId)?.Unit ?? "";
-    }
-
-    private void ConfirmDelete(ProductModel product)
+    private void ConfirmDelete(ProductSummary product)
     {
         if (IsBusy || !DataLoaded) return;
         DeleteError = "";
         ProductToDelete = product;
     }
 
-    private void CancelDelete()
-    {
-        ProductToDelete = null;
-    }
+    private void CancelDelete() => ProductToDelete = null;
 
     private async Task DeleteProduct()
     {
@@ -892,6 +770,7 @@ Remove
         IsBusy = true;
         DeleteError = "";
         SuccessMessage = "";
+        var product = ProductToDelete;
         try
         {
             var authState = await AuthenticationStateTask;
@@ -900,40 +779,21 @@ Remove
                 DeleteError = "Only administrators can delete products.";
                 return;
             }
-
-            var id = ProductToDelete.Id;
-            await using var context = await DbFactory.CreateDbContextAsync();
-            var product = await context.Products.Include(p => p.RecipeIngredients)
-                .SingleOrDefaultAsync(p => p.Id == id);
-            if (product is null)
+            var result = await ProductsService.DeleteAsync(product.Id);
+            if (!result.Success)
             {
-                DeleteError = "This product no longer exists. Reload the page.";
+                DeleteError = result.ErrorMessage ?? "Unable to delete product.";
                 return;
             }
-            if (await context.ProductionRecords.AnyAsync(r => r.ProductId == id))
-            {
-                DeleteError = "This product has production records and cannot be deleted.";
-                return;
-            }
-
-            context.RecipeIngredients.RemoveRange(product.RecipeIngredients);
-            context.Products.Remove(product);
-            await context.SaveChangesAsync();
-
-            if (SelectedProduct?.Id == id) SelectedProduct = null;
-            if (ShowForm && ProductForm.Id == id) CancelForm();
+            if (SelectedProduct?.Id == product.Id) SelectedProduct = null;
+            if (ShowForm && ProductForm.Id == product.Id) CancelForm();
             SuccessMessage = $"{product.Name} was deleted successfully.";
             ProductToDelete = null;
             await RefreshAfterWriteAsync();
         }
-        catch (DbUpdateException ex)
-        {
-            DeleteError = "Unable to delete this product. It may be referenced by another record.";
-            Console.Error.WriteLine(ex);
-        }
         catch (Exception ex)
         {
-            DeleteError = "Unable to delete the product. Check the database connection.";
+            DeleteError = "Unable to confirm deletion. Check the database connection.";
             Console.Error.WriteLine(ex);
         }
         finally { IsBusy = false; }
@@ -946,52 +806,5 @@ Remove
         ProductForm = new();
     }
 
-    private void ClearMessage()
-    {
-        SuccessMessage = "";
-    }
-
-    // UI models keep unsaved form edits separate from tracked database entities.
-
-    private class ProductModel
-    {
-        public int Id { get; set; }
-
-        [Required(ErrorMessage = "Product name is required.")]
-        [StringLength(100)]
-        public string Name { get; set; } = "";
-
-        [Required(ErrorMessage = "Category is required.")]
-        public string Category { get; set; } = "";
-
-        [Range(1, int.MaxValue,
-            ErrorMessage = "Batch yield must be at least 1.")]
-        public int BatchYield { get; set; } = 1;
-
-        [Range(typeof(decimal), "0", "999999",
-            ErrorMessage = "Enter a valid price.")]
-        public decimal Price { get; set; }
-
-        [StringLength(500)]
-        public string Description { get; set; } = "";
-
-        public List<RecipeIngredientModel> Recipe { get; set; }
-            = new();
-    }
-
-    private class RecipeIngredientModel
-    {
-        public int IngredientId { get; set; }
-
-        public decimal Quantity { get; set; } = 1;
-    }
-
-    private class IngredientModel
-    {
-        public int Id { get; set; }
-
-        public string Name { get; set; } = "";
-
-        public string Unit { get; set; } = "";
-    }
+    private void ClearMessage() => SuccessMessage = "";
 }
