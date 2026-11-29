@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -33,13 +33,13 @@ namespace BakeTrack.Migrations
                 table: "Products",
                 type: "integer",
                 nullable: false,
-                defaultValue: 0);
+                defaultValue: 1);
 
             migrationBuilder.AddColumn<string>(
                 name: "Category",
                 table: "Products",
-                type: "character varying(50)",
-                maxLength: 50,
+                type: "character varying(60)",
+                maxLength: 60,
                 nullable: false,
                 defaultValue: "");
         }

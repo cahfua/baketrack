@@ -12,7 +12,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BakeTrack.Migrations
 {
     [DbContext(typeof(BakeryDbContext))]
-    [Migration("20261128171808_AddProductCategoryAndBatchYield")]
+    [Migration("20261123161802_AddProductCategoryAndBatchYield")]
     partial class AddProductCategoryAndBatchYield
     {
         /// <inheritdoc />
@@ -183,8 +183,8 @@ namespace BakeTrack.Migrations
 
                     b.Property<string>("Category")
                         .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
 
                     b.Property<string>("Description")
                         .IsRequired()
