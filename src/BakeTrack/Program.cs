@@ -100,6 +100,7 @@ builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<UserManagementService>();
 builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<WasteService>();
+builder.Services.AddScoped<ProductionService>();
 
 var app = builder.Build();
 
