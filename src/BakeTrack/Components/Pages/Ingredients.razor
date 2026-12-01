@@ -3,7 +3,11 @@
 @attribute [Authorize]
 @using BakeTrack.Models
 @using BakeTrack.Services
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
+@inject AuthenticationStateProvider AuthProvider
 @inject IngredientService IngredientService
+@inject StockService StockService
 
 <PageTitle>Ingredients | BakeTrack</PageTitle>
 
@@ -15,7 +19,7 @@
         </div>
         @if (!showForm)
         {
-            <button type="button" class="btn btn-primary" @onclick="StartAdd">
+            <button type="button" class="btn btn-primary" disabled="@(isSaving || isLoading)" @onclick="StartAdd">
                 <i class="bi bi-plus-lg me-1"></i> Add Ingredient
             </button>
         }
@@ -34,7 +38,8 @@
         <div class="card shadow-sm mb-4">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <h2 class="h5 mb-0">@(isEditing ? "Edit Ingredient" : "Add New Ingredient")</h2>
-                <button type="button" class="btn-close" aria-label="Close form" @onclick="CancelForm"></button>
+                <button type="button" class="btn-close" aria-label="Close form" disabled="@isSaving"
+                        @onclick="CancelForm"></button>
             </div>
             <div class="card-body">
                 <EditForm Model="formModel" OnValidSubmit="HandleValidSubmit" FormName="IngredientForm">
@@ -47,153 +52,266 @@
                         </div>
                     }
 
-                    <div class="row g-3">
-                        <div class="col-12 col-md-6">
-                            <label for="ingredient-name" class="form-label">Name <span class="text-danger">*</span></label>
-                            <InputText id="ingredient-name" class="form-control" @bind-Value="formModel.Name" placeholder="e.g., Bread Flour" />
-                            <ValidationMessage For="() => formModel.Name" />
-                        </div>
+                    <fieldset disabled="@isSaving">
+                        <div class="row g-3">
+                            <div class="col-12 col-md-6">
+                                <label for="ingredient-name" class="form-label">Name <span
+                                    class="text-danger">*</span></label>
+                                    <InputText id="ingredient-name" class="form-control" @bind-Value="formModel.Name"
+                                               placeholder="e.g., Bread Flour" />
+                                    <ValidationMessage For="() => formModel.Name" />
+                                </div>
 
-                        <div class="col-12 col-md-6">
-                            <label for="ingredient-unit" class="form-label">Unit <span class="text-danger">*</span></label>
-                            <InputText id="ingredient-unit" class="form-control" list="unit-suggestions" @bind-Value="formModel.Unit" placeholder="e.g., kg, g, L, units" />
-                            <datalist id="unit-suggestions">
-                                <option value="kg" />
-                                <option value="g" />
-                                <option value="L" />
-                                <option value="mL" />
-                                <option value="units" />
-                                <option value="lb" />
-                                <option value="oz" />
-                            </datalist>
-                            <ValidationMessage For="() => formModel.Unit" />
-                        </div>
-
-                        <div class="col-12 col-sm-6 col-md-4">
-                            <label for="ingredient-qty" class="form-label">Quantity in Stock <span class="text-danger">*</span></label>
-                            <InputNumber id="ingredient-qty" class="form-control" step="any" @bind-Value="formModel.QuantityInStock" ParsingErrorMessage="Quantity must be a valid number." />
-                            <ValidationMessage For="() => formModel.QuantityInStock" />
-                        </div>
-
-                        <div class="col-12 col-sm-6 col-md-4">
-                            <label for="ingredient-threshold" class="form-label">Minimum Stock Level <span class="text-danger">*</span></label>
-                            <InputNumber id="ingredient-threshold" class="form-control" step="any" @bind-Value="formModel.LowStockThreshold" ParsingErrorMessage="Minimum stock level must be a valid number." />
-                            <ValidationMessage For="() => formModel.LowStockThreshold" />
-                        </div>
-
-                        <div class="col-12 col-md-4">
-                            <label for="ingredient-expiry" class="form-label">Expiry Date (Optional)</label>
-                            <InputDate id="ingredient-expiry" class="form-control" @bind-Value="formModel.ExpiryDate" />
-                            <ValidationMessage For="() => formModel.ExpiryDate" />
-                        </div>
-                    </div>
-
-                    <div class="d-flex flex-wrap gap-2 mt-4">
-                        <button type="submit" class="btn btn-primary" disabled="@isSaving">
-                            @(isSaving ? "Saving..." : (isEditing ? "Save Changes" : "Save Ingredient"))
-                        </button>
-                        <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm" disabled="@isSaving">
-                            Cancel
-                        </button>
-                    </div>
-                </EditForm>
-            </div>
-        </div>
-    }
-
-    <AuthorizeView Roles="@AppRoles.Admin">
-        @if (pendingDelete is not null)
-        {
-            <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4" role="alert">
-                <div>
-                    Are you sure you want to delete <strong>@pendingDelete.Name</strong>? This action cannot be undone.
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" disabled="@isSaving">
-                        Confirm Delete
-                    </button>
-                    <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelDelete" disabled="@isSaving">
-                        Cancel
-                    </button>
-                </div>
-            </div>
-        }
-    </AuthorizeView>
-
-    @if (isLoading)
-    {
-        <div class="text-muted py-4">Loading ingredients...</div>
-    }
-    else if (ingredients.Count == 0)
-    {
-        <div class="card border-dashed text-center p-4">
-            <div class="card-body">
-                <i class="bi bi-box-seam fs-1 text-muted"></i>
-                <h3 class="h5 mt-3">No ingredients found</h3>
-                <p class="text-muted mb-3">Start tracking your bakery inventory by adding your first ingredient.</p>
-                @if (!showForm)
-                {
-                    <button type="button" class="btn btn-primary" @onclick="StartAdd">
-                        <i class="bi bi-plus-lg me-1"></i> Add Ingredient
-                    </button>
-                }
-            </div>
-        </div>
-    }
-    else
-    {
-        <div class="card shadow-sm">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th>Name</th>
-                            <th>Quantity</th>
-                            <th>Min Stock</th>
-                            <th>Expiry Date</th>
-                            <th>Status</th>
-                            <th class="text-end">Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var item in ingredients)
-                        {
-                            var isLowStock = item.QuantityInStock <= item.LowStockThreshold;
-                            <tr>
-                                <td class="fw-medium">@item.Name</td>
-                                <td>@item.QuantityInStock.ToString("0.###") @item.Unit</td>
-                                <td>@item.LowStockThreshold.ToString("0.###") @item.Unit</td>
-                                <td>@(item.ExpiryDate?.ToString("yyyy-MM-dd") ?? "—")</td>
-                                <td>
-                                    @if (isLowStock)
-                                    {
-                                        <span class="badge bg-warning text-dark">Low Stock</span>
-                                    }
-                                    else
-                                    {
-                                        <span class="badge bg-success-subtle text-success border border-success-subtle">In Stock</span>
-                                    }
-                                </td>
-                                <td class="text-end">
-                                    <div class="btn-group btn-group-sm" role="group" aria-label="Actions for @item.Name">
-                                        <button type="button" class="btn btn-outline-primary" @onclick="() => StartEdit(item)">
-                                            Edit
-                                        </button>
-                                        <AuthorizeView Roles="@AppRoles.Admin">
-                                            <button type="button" class="btn btn-outline-danger" @onclick="() => RequestDelete(item)">
-                                                Delete
-                                            </button>
-                                        </AuthorizeView>
+                                <div class="col-12 col-md-6">
+                                    <label for="ingredient-unit" class="form-label">Unit <span
+                                        class="text-danger">*</span></label>
+                                        <InputText id="ingredient-unit" class="form-control" list="unit-suggestions"
+                                                   @bind-Value="formModel.Unit" placeholder="e.g., kg, g, L, units" />
+                                        <datalist id="unit-suggestions">
+                                            <option value="kg" />
+                                            <option value="g" />
+                                            <option value="L" />
+                                            <option value="mL" />
+                                            <option value="units" />
+                                            <option value="lb" />
+                                            <option value="oz" />
+                                        </datalist>
+                                        <ValidationMessage For="() => formModel.Unit" />
                                     </div>
-                                </td>
-                            </tr>
+
+                                    <div class="col-12 col-sm-6 col-md-4">
+                                        <label for="ingredient-qty" class="form-label">Quantity in Stock <span
+                                            class="text-danger">*</span></label>
+                                            <InputNumber id="ingredient-qty" class="form-control" readonly step="any"
+                                                         @bind-Value="formModel.QuantityInStock"
+                                                         ParsingErrorMessage="Quantity must be a valid number." />
+                                            <small class="text-muted">Use Delivery or Adjustment to change stock. New ingredients start
+                                                at zero.</small>
+                                            </div>
+
+                                            <div class="col-12 col-sm-6 col-md-4">
+                                                <label for="ingredient-threshold" class="form-label">Minimum Stock Level <span
+                                                    class="text-danger">*</span></label>
+                                                    <InputNumber id="ingredient-threshold" class="form-control" step="any"
+                                                                 @bind-Value="formModel.LowStockThreshold"
+                                                                 ParsingErrorMessage="Minimum stock level must be a valid number." />
+                                                    <ValidationMessage For="() => formModel.LowStockThreshold" />
+                                                </div>
+
+                                                <div class="col-12 col-md-4">
+                                                    <label for="ingredient-expiry" class="form-label">Expiry Date (Optional)</label>
+                                                    <InputDate id="ingredient-expiry" class="form-control" @bind-Value="formModel.ExpiryDate" />
+                                                    <ValidationMessage For="() => formModel.ExpiryDate" />
+                                                </div>
+                                            </div>
+
+                                            <div class="d-flex flex-wrap gap-2 mt-4">
+                                                <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                                                    @(isSaving ? "Saving..." : (isEditing ? "Save Changes" : "Save Ingredient"))
+                                                </button>
+                                                <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm"
+                                                        disabled="@isSaving">
+                                                    Cancel
+                                                </button>
+                                            </div>
+                                        </fieldset>
+                                    </EditForm>
+                                </div>
+                            </div>
                         }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    }
-</div>
+
+                        <AuthorizeView Roles="@AppRoles.Admin">
+                            @if (pendingDelete is not null)
+                            {
+                                <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4"
+                                     role="alert">
+                                    <div>
+                                        Are you sure you want to delete <strong>@pendingDelete.Name</strong>? This action cannot be undone.
+                                    </div>
+                                    <div class="d-flex gap-2">
+                                        <button type="button" class="btn btn-danger btn-sm" @onclick="ConfirmDeleteAsync" disabled="@isSaving">
+                                            Confirm Delete
+                                        </button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelDelete"
+                                                disabled="@isSaving">
+                                            Cancel
+                                        </button>
+                                    </div>
+                                </div>
+                            }
+                        </AuthorizeView>
+
+                        @if (movementIngredient is not null)
+                        {
+                            <div class="card shadow-sm mb-4">
+                                <div class="card-header d-flex justify-content-between align-items-center">
+                                    <h2 class="h5 mb-0">@(isAdjustment ? "Adjust Stock" : "Record Delivery") — @movementIngredient.Name</h2>
+                                    <button type="button" class="btn-close" aria-label="Close stock form" disabled="@isSaving"
+                                            @onclick="CancelMovement"></button>
+                                </div>
+                                <div class="card-body">
+                                    <p class="text-muted">Current stock: @movementIngredient.QuantityInStock.ToString("0.###")
+                                        @movementIngredient.Unit</p>
+                                        <EditForm Model="movement" OnValidSubmit="SaveMovementAsync" FormName="StockMovementForm">
+                                            <DataAnnotationsValidator />
+                                            <ValidationSummary />
+                                            @if (!string.IsNullOrEmpty(movementError))
+                                            {
+                                                <div class="alert alert-danger" role="alert">@movementError</div>
+                                            }
+                                            <fieldset disabled="@isSaving">
+                                                <label for="stock-change" class="form-label">@(isAdjustment ? "Quantity change" : "Quantity received") (@movementIngredient.Unit)</label>
+                                                <InputNumber id="stock-change" class="form-control" step="0.001" @bind-Value="movement.Quantity" />
+                                                <small class="text-muted">@(isAdjustment ? "Enter a positive amount to add stock or a negative amount to remove stock." : "Enter a positive quantity of stock received.")</small>
+                                                <div class="d-flex gap-2 mt-3">
+                                                    <button type="submit" class="btn btn-primary">@(isSaving ? "Saving..." : (isAdjustment ? "Save Adjustment" : "Record Delivery"))</button>
+                                                    <button type="button" class="btn btn-outline-secondary"
+                                                            @onclick="CancelMovement">Cancel</button>
+                                                </div>
+                                            </fieldset>
+                                        </EditForm>
+                                    </div>
+                                </div>
+                            }
+
+                            @if (historyIngredient is not null)
+                            {
+                                <div class="card shadow-sm mt-4">
+                                    <div class="card-header d-flex justify-content-between align-items-center">
+                                        <h2 class="h5 mb-0">Transaction History — @historyIngredient.Name</h2>
+                                        <button type="button" class="btn-close" aria-label="Close history" disabled="@isSaving"
+                                                @onclick="CloseHistory"></button>
+                                    </div>
+                                    <div class="table-responsive">
+                                        <table class="table align-middle mb-0">
+                                            <thead class="table-light">
+                                                <tr>
+                                                    <th>Date (UTC)</th>
+                                                    <th>Change</th>
+                                                    <th>Reason</th>
+                                                    <th>Recorded by</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach (var entry in history)
+                                                {
+                                                    <tr>
+                                                        <td>@entry.Date.ToString("yyyy-MM-dd HH:mm")</td>
+                                                        <td>@entry.QuantityChange.ToString("+0.###;-0.###;0") @entry.Unit</td>
+                                                        <td>@entry.Reason</td>
+                                                        <td>@(string.IsNullOrWhiteSpace(entry.RecordedByName) ? entry.RecordedByUserId ?? "Unknown" :
+                                                                                        entry.RecordedByName)</td>
+                                                        </tr>
+                                                    }
+                                                    @if (history.Count == 0)
+                                                    {
+                                                        <tr><td colspan="4" class="text-muted">No transactions found.</td></tr>
+                                                    }
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                }
+
+                                @if (isLoading)
+                                {
+                                    <div class="text-muted py-4">Loading ingredients...</div>
+                                }
+                                else if (ingredients.Count == 0)
+                                {
+                                    <div class="card border-dashed text-center p-4">
+                                        <div class="card-body">
+                                            <i class="bi bi-box-seam fs-1 text-muted"></i>
+                                            <h3 class="h5 mt-3">No ingredients found</h3>
+                                            <p class="text-muted mb-3">Start tracking your bakery inventory by adding your first ingredient.</p>
+                                            @if (!showForm)
+                                            {
+                                                <button type="button" class="btn btn-primary" disabled="@(isSaving || isLoading)" @onclick="StartAdd">
+                                                    <i class="bi bi-plus-lg me-1"></i> Add Ingredient
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="card shadow-sm">
+                                        <div class="table-responsive">
+                                            <table class="table table-hover align-middle mb-0">
+                                                <thead class="table-light">
+                                                    <tr>
+                                                        <th>Name</th>
+                                                        <th>Quantity</th>
+                                                        <th>Min Stock</th>
+                                                        <th>Expiry Date</th>
+                                                        <th>Status</th>
+                                                        <th class="text-end">Actions</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach (var item in ingredients)
+                                                    {
+                                                        var isLowStock = item.QuantityInStock <= item.LowStockThreshold;
+                                                        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+                                                        var isExpired = item.ExpiryDate is DateOnly expiry && expiry < today;
+                                                        var isExpiringSoon = item.ExpiryDate is DateOnly upcoming && upcoming >= today && upcoming <=
+                                                today.AddDays(7);
+                                                        <tr>
+                                                            <td class="fw-medium">@item.Name</td>
+                                                            <td>@item.QuantityInStock.ToString("0.###") @item.Unit</td>
+                                                            <td>@item.LowStockThreshold.ToString("0.###") @item.Unit</td>
+                                                            <td>@(item.ExpiryDate?.ToString("yyyy-MM-dd") ?? "—")</td>
+                                                            <td>
+                                                                @if (isLowStock)
+                                                                {
+                                                                    <span class="badge bg-warning text-dark">Low Stock</span>
+                                                                }
+                                                                @if (isExpired)
+                                                                {
+                                                                    <span class="badge bg-danger">Expired</span>
+                                                                }
+                                                                else if (isExpiringSoon)
+                                                                {
+                                                                    <span class="badge bg-warning text-dark">Expiring Soon</span>
+                                                                }
+                                                                @if (!isLowStock && !isExpired && !isExpiringSoon)
+                                                                {
+                                                                    <span class="badge bg-success-subtle text-success border border-success-subtle">In
+                                                                        Stock</span>
+                                                                    }
+                                                                </td>
+                                                                <td class="text-end">
+                                                                    <div class="d-flex flex-wrap justify-content-end gap-1" role="group"
+                                                                         aria-label="Actions for @item.Name">
+                                                                        <button type="button" class="btn btn-sm btn-outline-success"
+                                                                                disabled="@(isSaving || isLoading)"
+                                                                                @onclick="() => StartMovement(item, false)">Delivery</button>
+                                                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                                                disabled="@(isSaving || isLoading)"
+                                                                                @onclick="() => StartMovement(item, true)">Adjustment</button>
+                                                                        <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                                                disabled="@(isSaving || isLoading)"
+                                                                                @onclick="() => ShowHistoryAsync(item)">History</button>
+                                                                        <button type="button" class="btn btn-sm btn-outline-primary"
+                                                                                disabled="@(isSaving || isLoading)" @onclick="() => StartEdit(item)">
+                                                                            Edit
+                                                                        </button>
+                                                                        <AuthorizeView Roles="@AppRoles.Admin">
+                                                                            <button type="button" class="btn btn-sm btn-outline-danger"
+                                                                                    disabled="@(isSaving || isLoading)" @onclick="() => RequestDelete(item)">
+                                                                                Delete
+                                                                            </button>
+                                                                        </AuthorizeView>
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        }
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
 
 @code {
     [CascadingParameter]
@@ -210,6 +328,103 @@
     private string? formError;
     private string? statusMessage;
     private bool statusIsError;
+    private Ingredient? movementIngredient;
+    private Ingredient? historyIngredient;
+    private List<InventoryTransactionDto> history = new();
+    private StockMovementInput movement = new();
+    private bool isAdjustment;
+    private string? movementError;
+
+    private sealed class StockMovementInput
+    {
+        public decimal Quantity { get; set; }
+    }
+
+    private void StartMovement(Ingredient item, bool adjustment)
+    {
+        if (isSaving || isLoading) return;
+        CancelForm();
+        pendingDelete = null;
+        ClearStatus();
+        movementIngredient = item;
+        movement = new StockMovementInput();
+        isAdjustment = adjustment;
+        movementError = null;
+    }
+
+    private void CancelMovement()
+    {
+        movementIngredient = null;
+        movementError = null;
+        movement = new StockMovementInput();
+    }
+
+    private async Task SaveMovementAsync()
+    {
+        if (isSaving || movementIngredient is null) return;
+        isSaving = true;
+        movementError = null;
+        ClearStatus();
+        try
+        {
+            var auth = await AuthProvider.GetAuthenticationStateAsync();
+            var userId = auth.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (auth.User.Identity?.IsAuthenticated != true || string.IsNullOrWhiteSpace(userId))
+            {
+                movementError = "You must be signed in to record stock changes.";
+                return;
+            }
+            var item = movementIngredient;
+            var result = isAdjustment
+                ? await StockService.AdjustStockAsync(item.Id, movement.Quantity, userId)
+                : await StockService.RestockAsync(item.Id, movement.Quantity, userId);
+            if (!result.Success)
+            {
+                movementError = result.ErrorMessage ?? "Unable to record stock movement.";
+                return;
+            }
+            statusMessage = $"Stock movement recorded for '{item.Name}'.";
+            statusIsError = false;
+            CancelMovement();
+            await LoadIngredientsAsync();
+            if (historyIngredient?.Id == item.Id)
+            {
+                try { history = await StockService.GetTransactionsAsync(item.Id); }
+                catch (Exception ex) { Console.Error.WriteLine(ex); CloseHistory(); statusMessage = "Stock saved, but history could not be refreshed."; statusIsError = true; }
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            movementError = "Unable to confirm the stock movement. Refresh inventory before retrying.";
+        }
+        finally { isSaving = false; }
+    }
+
+    private async Task ShowHistoryAsync(Ingredient item)
+    {
+        if (isSaving || isLoading) return;
+        isSaving = true;
+        ClearStatus();
+        try
+        {
+            history = await StockService.GetTransactionsAsync(item.Id);
+            historyIngredient = item;
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            statusMessage = "Unable to load transaction history.";
+            statusIsError = true;
+        }
+        finally { isSaving = false; }
+    }
+
+    private void CloseHistory()
+    {
+        historyIngredient = null;
+        history = new();
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -242,6 +457,8 @@
 
     private void StartAdd()
     {
+        if (isSaving || isLoading) return;
+        CancelMovement();
         formModel = new Ingredient();
         isEditing = false;
         showForm = true;
@@ -252,6 +469,8 @@
 
     private void StartEdit(Ingredient item)
     {
+        if (isSaving || isLoading) return;
+        CancelMovement();
         formModel = new Ingredient
         {
             Id = item.Id,
@@ -278,6 +497,7 @@
 
     private async Task HandleValidSubmit()
     {
+        if (isSaving) return;
         isSaving = true;
         formError = null;
         ClearStatus();
@@ -285,7 +505,7 @@
         try
         {
             var result = isEditing
-                ? await IngredientService.UpdateAsync(formModel)
+                ? await IngredientService.UpdateDetailsAsync(formModel)
                 : await IngredientService.CreateAsync(formModel);
 
             if (!result.Success)
@@ -303,6 +523,12 @@
             CancelForm();
             await LoadIngredientsAsync();
         }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            statusMessage = "Unable to confirm changes. Refresh the page before retrying.";
+            statusIsError = true;
+        }
         finally
         {
             isSaving = false;
@@ -311,11 +537,13 @@
 
     private void RequestDelete(Ingredient item)
     {
-        if (!isAdmin)
+        if (!isAdmin || isSaving || isLoading)
         {
             return;
         }
 
+        CancelMovement();
+        CancelForm();
         pendingDelete = item;
         ClearStatus();
     }
@@ -327,7 +555,7 @@
 
     private async Task ConfirmDeleteAsync()
     {
-        if (!isAdmin || pendingDelete is null)
+        if (isSaving || !isAdmin || pendingDelete is null)
         {
             return;
         }
@@ -337,6 +565,8 @@
 
         try
         {
+            var auth = await AuthProvider.GetAuthenticationStateAsync();
+            if (!auth.User.IsInRole(AppRoles.Admin)) return;
             var targetName = pendingDelete.Name;
             var result = await IngredientService.DeleteAsync(pendingDelete.Id);
             pendingDelete = null;
@@ -348,9 +578,16 @@
                 return;
             }
 
+            CloseHistory();
             statusMessage = $"Deleted '{targetName}'.";
             statusIsError = false;
             await LoadIngredientsAsync();
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine(ex);
+            statusMessage = "Unable to confirm changes. Refresh the page before retrying.";
+            statusIsError = true;
         }
         finally
         {

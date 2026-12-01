@@ -166,4 +166,48 @@ public class IngredientService
 
         return null;
     }
+    public async Task<OperationResult> UpdateDetailsAsync(
+        Ingredient input,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(input);
+
+        var validationError = ValidateAndNormalize(
+            input, out var name, out var unit);
+
+        if (validationError is not null)
+        {
+            return new OperationResult(false, validationError);
+        }
+
+        await using var db =
+            await _dbFactory.CreateDbContextAsync(cancellationToken);
+
+        var existing = await db.Ingredients.FindAsync(
+            [input.Id], cancellationToken);
+
+        if (existing is null)
+        {
+            return new OperationResult(
+                false,
+                "The selected ingredient no longer exists.");
+        }
+
+        existing.Name = name;
+        existing.Unit = unit;
+
+        existing.LowStockThreshold = decimal.Round(
+            input.LowStockThreshold,
+            3,
+            MidpointRounding.AwayFromZero);
+
+        existing.ExpiryDate = input.ExpiryDate;
+
+        // Stock quantities are intentionally not modified here.
+        // StockService handles inventory movements.
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return new OperationResult(true);
+    }
 }

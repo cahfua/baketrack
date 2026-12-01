@@ -98,6 +98,7 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<IngredientService>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<UserManagementService>();
+builder.Services.AddScoped<StockService>();
 
 var app = builder.Build();
 
