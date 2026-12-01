@@ -1,8 +1,232 @@
 @page "/waste"
+@rendermode InteractiveServer
 @attribute [Authorize(Roles = AppRoles.Admin)]
+@using System.ComponentModel.DataAnnotations
+@using BakeTrack.Models
+@using BakeTrack.Services
+@inject IngredientService IngredientService
+@inject WasteService WasteService
+@inject ILogger<Waste> Logger
 
 <PageTitle>Waste &amp; Reports | BakeTrack</PageTitle>
 
 <h1>Waste &amp; Reports</h1>
+<p class="text-muted">
+    Record ingredient waste. Saving deducts stock and logs the
+    quantity, UTC timestamp, and signed-in Admin.
+</p>
 
-<p class="text-muted">Waste tracking and administrative reports are restricted to Admin users.</p>
+@if (!string.IsNullOrWhiteSpace(successMessage))
+{
+    <div class="alert alert-success" role="status">
+        @successMessage
+    </div>
+}
+
+@if (!string.IsNullOrWhiteSpace(errorMessage))
+{
+    <div class="alert alert-danger" role="alert">
+        @errorMessage
+    </div>
+}
+
+@if (isLoading)
+{
+    <p role="status">Loading ingredients...</p>
+}
+else if (ingredients.Count == 0)
+{
+    <div class="alert alert-info">
+        No ingredients are available.
+        <a href="/ingredients">Manage ingredients</a> first.
+    </div>
+}
+else
+{
+    <div class="card">
+        <div class="card-header">Record Ingredient Waste</div>
+        <div class="card-body">
+            <EditForm Model="input"
+                      OnValidSubmit="SaveAsync"
+                      FormName="RecordIngredientWaste">
+                <DataAnnotationsValidator />
+                <ValidationSummary />
+
+                <fieldset disabled="@isSaving">
+                    <div class="mb-3">
+                        <label for="waste-ingredient" class="form-label">
+                            Ingredient
+                        </label>
+                        <InputSelect id="waste-ingredient"
+                                     class="form-select"
+                                     @bind-Value="input.IngredientId">
+                            <option value="0">Select an ingredient</option>
+                            @foreach (var ingredient in ingredients)
+                            {
+                                <option value="@ingredient.Id">
+                                    @ingredient.Name
+                                </option>
+                            }
+                        </InputSelect>
+                        <ValidationMessage For="@(() => input.IngredientId)" />
+                    </div>
+
+                    @if (SelectedIngredient is { } selected)
+                    {
+                        <p>
+                            Available:
+                            <strong>
+                                @selected.QuantityInStock.ToString("0.###")
+                                @selected.Unit
+                            </strong>
+                        </p>
+                    }
+
+                    <div class="mb-3">
+                        <label for="waste-quantity" class="form-label">
+                            Quantity wasted
+                        </label>
+                        <InputNumber id="waste-quantity"
+                                     class="form-control"
+                                     @bind-Value="input.Quantity"
+                                     step="0.001"
+                                     min="0.001"
+                                     max="999999999999.999" />
+                        <ValidationMessage For="@(() => input.Quantity)" />
+                        <div class="form-text">
+                            Enter a positive quantity using the ingredient's
+                            unit, with at most three decimal places.
+                        </div>
+                    </div>
+
+                    <p class="text-muted">
+                        Transaction reason: Waste.
+                        Available stock is checked again when saving.
+                    </p>
+
+                    <button type="submit" class="btn btn-primary">
+                        @(isSaving ? "Recording..." : "Record Waste")
+                    </button>
+                    <button type="button"
+                            class="btn btn-outline-secondary ms-2"
+                            @onclick="Cancel">
+                        Cancel
+                    </button>
+                </fieldset>
+            </EditForm>
+        </div>
+    </div>
+}
+
+<p class="mt-3">
+    <a href="/ingredients">View stock and ingredient transaction history →</a>
+</p>
+
+@code {
+    private List<Ingredient> ingredients = new();
+    private WasteInput input = new();
+    private bool isLoading = true;
+    private bool isSaving;
+    private string? successMessage;
+    private string? errorMessage;
+
+    private Ingredient? SelectedIngredient =>
+        ingredients.FirstOrDefault(i => i.Id == input.IngredientId);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            ingredients = await IngredientService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Unable to load waste-entry ingredients.");
+            errorMessage = "Unable to load ingredients. Reload the page to retry.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (isSaving)
+        {
+            return;
+        }
+
+        successMessage = null;
+        errorMessage = null;
+
+        if (input.Quantity is not decimal quantity)
+        {
+            return;
+        }
+
+        if (decimal.Round(quantity, 3) != quantity)
+        {
+            errorMessage = "Quantity cannot have more than three decimal places.";
+            return;
+        }
+
+        var ingredientId = input.IngredientId;
+        var ingredientName = SelectedIngredient?.Name ?? "Ingredient";
+        var unit = SelectedIngredient?.Unit ?? string.Empty;
+
+        isSaving = true;
+        var recorded = false;
+
+        try
+        {
+            var result = await WasteService.RecordAsync(ingredientId, quantity);
+
+            if (!result.Success)
+            {
+                errorMessage = result.ErrorMessage ?? "Unable to record waste.";
+                return;
+            }
+
+            recorded = true;
+            input = new WasteInput();
+            successMessage =
+                $"Recorded {quantity:0.###} {unit} of waste for {ingredientName}.";
+
+            ingredients = await IngredientService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error during ingredient waste recording.");
+
+            errorMessage = recorded
+                ? "Waste was recorded, but the stock display could not refresh. Reload the page."
+                : "Unable to confirm the result. Check ingredient history before retrying.";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private void Cancel()
+    {
+        input = new WasteInput();
+        successMessage = null;
+        errorMessage = null;
+    }
+
+    public sealed class WasteInput
+    {
+        [Range(1, int.MaxValue, ErrorMessage = "Select an ingredient.")]
+        public int IngredientId { get; set; }
+
+        [Required(ErrorMessage = "Enter the quantity wasted.")]
+        [Range(
+            typeof(decimal),
+            "0.001",
+            "999999999999.999",
+            ErrorMessage = "Waste quantity must be between 0.001 and 999999999999.999.")]
+        public decimal? Quantity { get; set; }
+    }
+}
