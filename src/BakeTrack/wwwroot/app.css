@@ -58,3 +58,97 @@ h1:focus {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
     text-align: start;
 }
+
+/* BakeTrack shared page polish */
+
+.bt-page-header {
+    padding-bottom: 1rem;
+    border-bottom: 1px solid #e9ecef;
+}
+
+.bt-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 12px;
+    padding: 1.1rem 1.25rem;
+    height: 100%;
+    transition: box-shadow 0.15s ease;
+}
+
+.bt-kpi-card:hover {
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+}
+
+.bt-kpi-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #6c757d;
+    margin-bottom: 0.35rem;
+}
+
+.bt-kpi-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: #171c20;
+}
+
+.bt-kpi-sub {
+    font-size: 0.8rem;
+    color: #6c757d;
+    margin-top: 0.25rem;
+}
+
+.bt-surface {
+    background: #ffffff;
+    border: 1px solid #e5e5e5;
+    border-radius: 12px;
+}
+
+.bt-empty-state {
+    background: #ffffff;
+    border: 1px dashed #d0d5dd;
+    border-radius: 12px;
+    padding: 3rem 1.5rem;
+    text-align: center;
+}
+
+.bt-empty-icon {
+    width: 3.5rem;
+    height: 3.5rem;
+    border-radius: 50%;
+    background: #f8f3eb;
+    color: #b58b4c;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+}
+
+.bt-modal-backdrop {
+    background: rgba(23, 28, 32, 0.55);
+    backdrop-filter: blur(2px);
+}
+
+.bt-modal-content {
+    border: 1px solid #e5e5e5;
+    border-radius: 14px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.22);
+}
+
+.bt-modal-content > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.bt-preview-strip {
+    background: #f8f5ef;
+    border: 1px solid #e6dccb;
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+}
