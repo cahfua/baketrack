@@ -20,6 +20,7 @@ In `Production`, demo `Staff` accounts are never seeded and no default admin pas
 | `ADMIN_EMAIL` | Yes | Email for the initial `Admin` user. |
 | `ADMIN_PASSWORD` | Yes | Password for the initial `Admin` user (min. 8 chars, upper, lower, digit). |
 | `ADMIN_FULL_NAME` | No | Optional display name for the initial `Admin` user. |
+| `SEED_DEMO_DATA` | No | Set to `true` to seed sample bakery data once when the database has no ingredients or products yet. |
 
 ## Dev / Prod Database Isolation
 

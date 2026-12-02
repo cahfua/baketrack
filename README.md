@@ -80,7 +80,7 @@ BakeTrack uses **ASP.NET Core Identity** with admin-managed account creation (pu
 - **`Admin`**: Full access to Dashboard, Ingredients (including delete), Products, Production, Waste & Reports (`/waste`), and User Management (`/users`).
 - **`Staff`**: Operational access to Dashboard, Ingredients (add/edit only), Products, and Production.
 
-In `Development`, two demo accounts are seeded automatically on startup:
+In `Development`, two demo accounts are seeded automatically on startup when the database is empty. To enable sample bakery data in another environment, set `SEED_DEMO_DATA=true`.
 
 - **Admin:** `admin@baketrack.local` / `Admin123!`
 - **Staff:** `staff@baketrack.local` / `Staff123!`
