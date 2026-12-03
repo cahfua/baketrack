@@ -114,6 +114,10 @@ if (!EF.IsDesignTime)
 
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("IdentitySeeder");
     await IdentitySeeder.SeedAsync(scope.ServiceProvider, app.Configuration, app.Environment, logger);
+
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    var demoLogger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DemoDataSeeder");
+    await DemoDataSeeder.SeedAsync(dbFactory, userManager, app.Configuration, app.Environment, demoLogger);
 }
 
 app.UseForwardedHeaders();
