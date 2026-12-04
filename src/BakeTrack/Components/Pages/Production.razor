@@ -1,8 +1,726 @@
 @page "/production"
+@rendermode InteractiveServer
 @attribute [Authorize]
+@using BakeTrack.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Security.Claims
+@using System.Globalization
+@inject ProductService ProductService
+@inject ProductionService ProductionService
+@inject ILogger<Production> Logger
 
 <PageTitle>Production | BakeTrack</PageTitle>
 
 <h1>Production</h1>
+<p class="text-muted">
+    Record production batches, review ingredient requirements,
+    and view production history.
+</p>
 
-<p class="text-muted">Daily production tracking is scheduled for Sprint 3.</p>
+@if (successMessage is not null)
+{
+    <div class="alert alert-success" role="status">
+        @successMessage
+    </div>
+}
+
+@if (submitError is not null)
+{
+    <div class="alert alert-danger" role="alert">
+        @submitError
+    </div>
+}
+
+<div class="card mb-4">
+    <div class="card-header">
+        <h2 class="h5 mb-0">Record Production</h2>
+    </div>
+
+    <div class="card-body">
+        @if (loadingProducts)
+        {
+            <p role="status">Loading products...</p>
+        }
+        else if (productError is not null)
+        {
+            <div class="alert alert-danger" role="alert">
+                @productError
+            </div>
+
+            <button type="button" class="btn btn-outline-secondary" @onclick="LoadProductsAsync">
+                Retry
+            </button>
+        }
+        else if (products.Count == 0)
+        {
+            <div class="alert alert-info">
+                No products are available.
+                <a href="products">Create a product</a>
+                before recording production.
+            </div>
+        }
+        else
+        {
+            <div class="row g-3 mb-3">
+                <div class="col-md-6">
+                    <label for="production-product" class="form-label">
+                        Product
+                    </label>
+
+                    <select id="production-product" class="form-select" @bind="productId"
+                            @bind:after="OnPreviewInputChangedAsync" disabled="@isSaving">
+
+                        <option value="0">Select a product</option>
+
+                        @foreach (var product in products)
+                        {
+                            <option value="@product.Id">
+                                @product.Name (@product.Category)
+                            </option>
+                        }
+                    </select>
+                </div>
+
+                <div class="col-md-3">
+                    <label for="production-date" class="form-label">
+                        Production date (UTC)
+                    </label>
+
+                    <input id="production-date" type="date" class="form-control" @bind="productionDate"
+                           disabled="@isSaving" />
+                </div>
+
+                <div class="col-md-3">
+                    <label for="production-batches" class="form-label">
+                        Number of batches
+                    </label>
+
+                    <input id="production-batches" type="number" class="form-control" min="1" max="100000" step="1"
+                           value="@batchText" @oninput="OnBatchInputAsync" disabled="@isSaving" />
+
+                    <div class="form-text">
+                        Enter 1 to 100,000 whole batches.
+                    </div>
+                </div>
+            </div>
+
+            @if (previewLoading)
+            {
+                <p class="text-muted" role="status">
+                    Checking ingredient availability...
+                </p>
+            }
+            else if (previewError is not null)
+            {
+                <div class="alert alert-danger" role="alert">
+                    @previewError
+                </div>
+            }
+            else if (preview is not null)
+            {
+                <div class="row g-3 mb-3">
+                    <div class="col-sm-6">
+                        <div class="border rounded p-3">
+                            <div class="text-muted">
+                                Yield per batch
+                            </div>
+
+                            <strong class="fs-4">
+                                @preview.BatchYield.ToString("N0") units
+                            </strong>
+                        </div>
+                    </div>
+
+                    <div class="col-sm-6">
+                        <div class="border rounded p-3">
+                            <div class="text-muted">
+                                Total expected yield
+                            </div>
+
+                            <strong class="fs-4">
+                                @preview.TotalUnitsYielded.ToString("N0") units
+                            </strong>
+                        </div>
+                    </div>
+                </div>
+
+                <h3 class="h6">Ingredient Requirements</h3>
+
+                @if (preview.Ingredients.Count > 0)
+                {
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Ingredient</th>
+                                    <th>Per batch</th>
+                                    <th>Required</th>
+                                    <th>Available</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                @foreach (var ingredient in preview.Ingredients)
+                                {
+                                    <tr class="@(ingredient.HasSufficientStock ? "" : "table-danger")">
+                                        <td>
+                                            @ingredient.IngredientName
+                                        </td>
+
+                                        <td>
+                                            @ingredient.QuantityPerBatch.ToString("0.###")
+                                            @ingredient.Unit
+                                        </td>
+
+                                        <td>
+                                            @ingredient.RequiredQuantity.ToString("0.###")
+                                            @ingredient.Unit
+                                        </td>
+
+                                        <td>
+                                            @ingredient.AvailableQuantity.ToString("0.###")
+                                            @ingredient.Unit
+                                        </td>
+
+                                        <td>
+                                            @if (ingredient.HasSufficientStock)
+                                            {
+                                                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                                    Sufficient
+                                                </span>
+                                            }
+                                            else
+                                            {
+                                                <span class="badge bg-danger">
+                                                    Short
+                                                    @ingredient.ShortfallQuantity.ToString("0.###")
+                                                    @ingredient.Unit
+                                                </span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+
+                @if (preview.CanProduce)
+                {
+                    <div class="alert alert-success" role="status">
+                        All required ingredients are available.
+                    </div>
+                }
+                else
+                {
+                    <div class="alert alert-warning" role="alert">
+                        @preview.BlockingReason
+                    </div>
+                }
+            }
+
+            <button type="button" class="btn btn-primary" @onclick="RecordAsync" disabled="@(!CanSubmit)">
+
+                @(isSaving ? "Recording..." : "Record Production")
+            </button>
+
+            <button type="button" class="btn btn-outline-secondary ms-2" @onclick="RefreshPreviewAsync"
+                    disabled="@(isSaving || previewLoading || productId <= 0)">
+
+                Refresh availability
+            </button>
+        }
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <h2 class="h5 mb-0">Production History</h2>
+    </div>
+
+    <div class="card-body">
+        <div class="row g-3 mb-3 align-items-end">
+            <div class="col-md-5">
+                <label for="history-search" class="form-label">
+                    Search
+                </label>
+
+                <input id="history-search" class="form-control" placeholder="Product, category, or baker"
+                       @bind="searchTerm" @bind:event="oninput" @bind:after="OnHistorySearchAsync" />
+            </div>
+
+            <div class="col-md-3">
+                <label for="history-from" class="form-label">
+                    From date (UTC)
+                </label>
+
+                <input id="history-from" type="date" class="form-control" @bind="fromDate"
+                       @bind:after="LoadHistoryAsync" />
+            </div>
+
+            <div class="col-md-3">
+                <label for="history-to" class="form-label">
+                    To date (UTC)
+                </label>
+
+                <input id="history-to" type="date" class="form-control" @bind="toDate" @bind:after="LoadHistoryAsync" />
+            </div>
+
+            <div class="col-md-1 d-grid">
+                <button type="button" class="btn btn-outline-secondary" @onclick="ClearFiltersAsync">
+                    Clear
+                </button>
+            </div>
+        </div>
+
+        @if (historyError is not null)
+        {
+            <div class="alert alert-danger" role="alert">
+                @historyError
+            </div>
+
+            <button type="button" class="btn btn-outline-secondary" @onclick="LoadHistoryAsync">
+                Refresh history
+            </button>
+        }
+        else if (historyLoading)
+        {
+            <p role="status">Loading production history...</p>
+        }
+        else if (history.Count == 0)
+        {
+            <p class="text-muted mb-0">
+                No matching production records found.
+            </p>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-striped align-middle">
+                    <thead>
+                        <tr>
+                            <th>Date (UTC)</th>
+                            <th>Product</th>
+                            <th>Category</th>
+                            <th>Batches*</th>
+                            <th>Total units yielded</th>
+                            <th>Baker</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @foreach (var record in history)
+                        {
+                            <tr @key="record.Id">
+                                <td>
+                                    @record.ProductionDate.ToString("MMM d, yyyy")
+                                </td>
+
+                                <td>@record.ProductName</td>
+
+                                <td>@record.Category</td>
+
+                                <td>
+                                    @(record.Batches?.ToString("N0") ?? "—")
+                                </td>
+
+                                <td>
+                                    @record.QuantityProduced.ToString("N0")
+                                </td>
+
+                                <td>
+                                    @(string.IsNullOrWhiteSpace(record.RecordedByName)
+                                        ? "Unknown"
+                                        : record.RecordedByName)
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="small text-muted mb-1">
+                Showing @history.Count most recent matching records
+                (maximum @HistoryLimit).
+            </p>
+
+            <p class="small text-muted mb-0">
+                *Historical batch counts are calculated using the
+                product's current batch yield and may differ if
+                the yield has changed.
+            </p>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthenticationStateTask
+    {
+        get;
+        set;
+    }
+
+    private const int HistoryLimit = 100;
+
+    private List<ProductSummary> products = new();
+    private List<ProductionRecordDto> history = new();
+
+    private int productId;
+    private string batchText = "1";
+
+    private DateOnly? productionDate =
+        DateOnly.FromDateTime(DateTime.UtcNow);
+
+    private ProductionPreview? preview;
+
+    private bool loadingProducts = true;
+    private bool previewLoading;
+    private bool historyLoading = true;
+    private bool isSaving;
+
+    private string? productError;
+    private string? previewError;
+    private string? historyError;
+    private string? submitError;
+    private string? successMessage;
+
+    private string searchTerm = string.Empty;
+    private DateOnly? fromDate;
+    private DateOnly? toDate;
+
+    private long previewVersion;
+    private long historyVersion;
+
+    private bool TryGetBatches(out int batches) =>
+        int.TryParse(
+            batchText,
+            NumberStyles.None,
+            CultureInfo.InvariantCulture,
+            out batches)
+        && batches is >= 1 and <= 100000;
+
+    private bool CanSubmit =>
+        !isSaving &&
+        !previewLoading &&
+        productionDate.HasValue &&
+        preview is { CanProduce: true } &&
+        preview.ProductId == productId &&
+        TryGetBatches(out var batches) &&
+        preview.Batches == batches;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Task.WhenAll(
+            LoadProductsAsync(),
+            LoadHistoryAsync());
+    }
+
+    private async Task LoadProductsAsync()
+    {
+        loadingProducts = true;
+        productError = null;
+
+        try
+        {
+            products = await ProductService.GetAllAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Unable to load production products");
+
+            productError =
+                "Unable to load products. Please try again.";
+        }
+        finally
+        {
+            loadingProducts = false;
+        }
+    }
+
+    private async Task OnBatchInputAsync(ChangeEventArgs args)
+    {
+        batchText = args.Value?.ToString() ?? string.Empty;
+
+        await OnPreviewInputChangedAsync();
+    }
+
+    private async Task OnPreviewInputChangedAsync()
+    {
+        successMessage = null;
+        submitError = null;
+
+        await RefreshPreviewAsync();
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        var version = ++previewVersion;
+
+        preview = null;
+        previewError = null;
+        previewLoading = false;
+
+        if (productId <= 0)
+        {
+            return;
+        }
+
+        if (!TryGetBatches(out var batches))
+        {
+            previewError =
+                "Enter a whole batch count between 1 and 100,000.";
+
+            return;
+        }
+
+        var selectedId = productId;
+
+        previewLoading = true;
+
+        try
+        {
+            // Debounce typing and discard outdated responses.
+            await Task.Delay(200);
+
+            if (version != previewVersion)
+            {
+                return;
+            }
+
+            var result = await ProductionService.PreviewAsync(
+                selectedId,
+                batches);
+
+            if (version != previewVersion)
+            {
+                return;
+            }
+
+            if (result.Success && result.Value is not null)
+            {
+                preview = result.Value;
+            }
+            else
+            {
+                previewError = result.ErrorMessage
+                    ?? "Unable to preview production.";
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Unable to preview production");
+
+            if (version == previewVersion)
+            {
+                previewError =
+                    "Unable to check ingredient availability. " +
+                    "Please try again.";
+            }
+        }
+        finally
+        {
+            if (version == previewVersion)
+            {
+                previewLoading = false;
+            }
+        }
+    }
+
+    private async Task RecordAsync()
+    {
+        if (!CanSubmit ||
+            !TryGetBatches(out var batches) ||
+            productionDate is not DateOnly date)
+        {
+            return;
+        }
+
+        isSaving = true;
+        submitError = null;
+        successMessage = null;
+
+        var selectedId = productId;
+
+        try
+        {
+            var auth = AuthenticationStateTask is null
+                ? null
+                : await AuthenticationStateTask;
+
+            var userId = auth?.User
+                .FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (auth?.User.Identity?.IsAuthenticated != true ||
+                string.IsNullOrWhiteSpace(userId))
+            {
+                submitError =
+                    "Please sign in again before recording production.";
+
+                return;
+            }
+
+            var utcDate = date.ToDateTime(
+                TimeOnly.MinValue,
+                DateTimeKind.Utc);
+
+            var result =
+                await ProductionService.RecordProductionAsync(
+                    selectedId,
+                    batches,
+                    userId,
+                    utcDate);
+
+            if (result.Success && result.Value is not null)
+            {
+                successMessage =
+                    $"Recorded {batches:N0} batch(es) of " +
+                    $"{result.Value.ProductName}, yielding " +
+                    $"{result.Value.QuantityProduced:N0} units.";
+
+                // Reset the form to prevent accidental duplicates.
+                productId = 0;
+                batchText = "1";
+
+                // Reset filters so the new record is visible
+                // in the unfiltered production history.
+                searchTerm = string.Empty;
+                fromDate = null;
+                toDate = null;
+
+                await Task.WhenAll(
+                    RefreshPreviewAsync(),
+                    LoadHistoryAsync());
+            }
+            else
+            {
+                submitError = result.ErrorMessage
+                    ?? "Unable to record production.";
+
+                // Stock may have changed since the last preview.
+                await RefreshPreviewAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Unable to confirm production submission");
+
+            submitError =
+                "Unable to confirm production. " +
+                "Check production history before attempting " +
+                "to submit again.";
+
+            productId = 0;
+
+            await Task.WhenAll(
+                RefreshPreviewAsync(),
+                LoadHistoryAsync());
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task OnHistorySearchAsync()
+    {
+        await LoadHistoryCoreAsync(true);
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        await LoadHistoryCoreAsync(false);
+    }
+
+    private async Task LoadHistoryCoreAsync(bool debounce)
+    {
+        var version = ++historyVersion;
+
+        historyError = null;
+        historyLoading = true;
+        history = new();
+
+        var term = searchTerm;
+        var start = fromDate;
+        var end = toDate;
+
+        try
+        {
+            if (start.HasValue &&
+                end.HasValue &&
+                start.Value > end.Value)
+            {
+                historyError =
+                    "The start date cannot be after the end date.";
+
+                return;
+            }
+
+            if (end == DateOnly.MaxValue)
+            {
+                historyError =
+                    "Please select an earlier end date.";
+
+                return;
+            }
+
+            if (debounce)
+            {
+                await Task.Delay(250);
+            }
+
+            if (version != historyVersion)
+            {
+                return;
+            }
+
+            var records =
+                await ProductionService.GetHistoryAsync(
+                    term,
+                    start,
+                    end,
+                    HistoryLimit);
+
+            if (version == historyVersion)
+            {
+                history = records;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Unable to load production history");
+
+            if (version == historyVersion)
+            {
+                historyError =
+                    "Unable to load production history. " +
+                    "Please try again.";
+            }
+        }
+        finally
+        {
+            if (version == historyVersion)
+            {
+                historyLoading = false;
+            }
+        }
+    }
+
+    private async Task ClearFiltersAsync()
+    {
+        searchTerm = string.Empty;
+        fromDate = null;
+        toDate = null;
+
+        await LoadHistoryAsync();
+    }
+}
