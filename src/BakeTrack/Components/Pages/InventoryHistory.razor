@@ -1,0 +1,502 @@
+@page "/inventory-history"
+@rendermode InteractiveServer
+@attribute [Authorize]
+
+@using BakeTrack.Models
+@using BakeTrack.Services
+
+@inject StockService StockService
+@inject ILogger<InventoryHistory> Logger
+
+<PageTitle>Inventory History | BakeTrack</PageTitle>
+
+<div class="container-fluid px-0 pb-4">
+
+    <!-- Page Header -->
+    <div class="bt-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+        <div>
+            <h1 class="h2 fw-bold mb-1">
+                Inventory History
+            </h1>
+
+            <p class="text-muted mb-0">
+                Review deliveries, production deductions,
+                stock adjustments, and waste across the bakery.
+            </p>
+        </div>
+
+        <button type="button"
+                class="btn btn-outline-primary"
+                disabled="@isLoading"
+                @onclick="LoadHistoryAsync">
+
+            <i class="bi bi-arrow-clockwise me-1"></i>
+            Refresh History
+        </button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <div class="alert alert-danger" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    @if (isLoading)
+    {
+        <div class="bt-surface p-4 text-center text-muted"
+             role="status">
+            Loading inventory history...
+        </div>
+    }
+    else
+    {
+        <!-- Summary Cards -->
+        <div class="row g-3 mb-4">
+
+            <div class="col-12 col-md-4">
+                <div class="bt-kpi-card">
+                    <div class="bt-kpi-label">
+                        Recent Transactions
+                    </div>
+
+                    <div class="bt-kpi-value">
+                        @transactions.Count
+                    </div>
+
+                    <div class="bt-kpi-sub">
+                        Loaded inventory movements
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-4">
+                <div class="bt-kpi-card">
+                    <div class="bt-kpi-label">
+                        Deliveries
+                    </div>
+
+                    <div class="bt-kpi-value text-success">
+                        @transactions.Count(t => t.Reason == TransactionReasons.Restock)
+                    </div>
+
+                    <div class="bt-kpi-sub">
+                        Incoming supplier deliveries
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-md-4">
+                <div class="bt-kpi-card">
+                    <div class="bt-kpi-label">
+                        Production Deductions
+                    </div>
+
+                    <div class="bt-kpi-value">
+                        @transactions.Count(t => t.Reason == TransactionReasons.Production)
+                    </div>
+
+                    <div class="bt-kpi-sub">
+                        Ingredient movements for production
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- Search and Filters -->
+        <div class="bt-surface p-3 mb-3">
+
+            <div class="row g-3 align-items-end">
+
+                <div class="col-12 col-md-4">
+                    <label for="history-search"
+                           class="form-label">
+                        Search
+                    </label>
+
+                    <div class="input-group">
+                        <span class="input-group-text bg-white text-muted">
+                            <i class="bi bi-search"></i>
+                        </span>
+
+                        <input id="history-search"
+                               class="form-control border-start-0"
+                               placeholder="Ingredient or staff member..."
+                               @bind="SearchTerm"
+                               @bind:event="oninput" />
+                    </div>
+                </div>
+
+                <div class="col-12 col-md-2">
+                    <label for="reason-filter"
+                           class="form-label">
+                        Transaction Type
+                    </label>
+
+                    <select id="reason-filter"
+                            class="form-select"
+                            @bind="ReasonFilter">
+
+                        <option value="">All Types</option>
+
+                        <option value="@TransactionReasons.Restock">
+                            Delivery
+                        </option>
+
+                        <option value="@TransactionReasons.Production">
+                            Production
+                        </option>
+
+                        <option value="@TransactionReasons.Adjustment">
+                            Adjustment
+                        </option>
+
+                        <option value="@TransactionReasons.Waste">
+                            Waste
+                        </option>
+
+                    </select>
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label for="from-date"
+                           class="form-label">
+                        From Date (UTC)
+                    </label>
+
+                    <input id="from-date"
+                           type="date"
+                           class="form-control"
+                           @bind="FromDate" />
+                </div>
+
+                <div class="col-6 col-md-2">
+                    <label for="to-date"
+                           class="form-label">
+                        To Date (UTC)
+                    </label>
+
+                    <input id="to-date"
+                           type="date"
+                           class="form-control"
+                           @bind="ToDate" />
+                </div>
+
+                <div class="col-12 col-md-2 d-grid">
+                    <button type="button"
+                            class="btn btn-outline-secondary"
+                            disabled="@(!HasActiveFilters)"
+                            @onclick="ClearFilters">
+
+                        Clear Filters
+                    </button>
+                </div>
+
+            </div>
+
+            @if (HasInvalidDateRange)
+            {
+                <div class="text-danger small mt-2"
+                     role="alert">
+                    The start date cannot be after the end date.
+                </div>
+            }
+
+        </div>
+
+        <!-- Inventory History Table -->
+        <div class="bt-surface overflow-hidden">
+
+            <div class="px-3 py-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+
+                <h2 class="h6 fw-semibold mb-0">
+                    Inventory Transactions
+                </h2>
+
+                <span class="text-muted small">
+                    Showing @FilteredTransactions.Count()
+                    of @transactions.Count loaded transactions
+                </span>
+
+            </div>
+
+            <div class="table-responsive">
+
+                <table class="table table-hover align-middle mb-0">
+
+                    <thead class="table-light">
+                        <tr>
+                            <th>Date (UTC)</th>
+                            <th>Ingredient</th>
+                            <th>Quantity Change</th>
+                            <th>Reason</th>
+                            <th>Recorded By</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+
+                        @foreach (var entry in FilteredTransactions)
+                        {
+                            <tr @key="entry.Id">
+
+                                <td>
+                                    @entry.Date.ToString("yyyy-MM-dd HH:mm:ss")
+                                </td>
+
+                                <td class="fw-semibold">
+                                    @entry.IngredientName
+                                </td>
+
+                                <td class="fw-semibold @(GetQuantityClass(entry.QuantityChange))">
+
+                                    @entry.QuantityChange.ToString("+0.###;-0.###;0")
+                                    @entry.Unit
+
+                                </td>
+
+                                <td>
+                                    <span class="badge @GetReasonBadgeClass(entry.Reason)">
+                                        @entry.Reason
+                                    </span>
+                                </td>
+
+                                <td>
+                                    @GetRecordedBy(entry)
+                                </td>
+
+                            </tr>
+                        }
+
+                        @if (!FilteredTransactions.Any())
+                        {
+                            <tr>
+                                <td colspan="5"
+                                    class="text-center text-muted py-5">
+
+                                    @if (HasInvalidDateRange)
+                                    {
+                                        <p class="mb-0">
+                                            Select a valid date range.
+                                        </p>
+                                    }
+                                    else if (!string.IsNullOrWhiteSpace(errorMessage))
+                                    {
+                                        <p class="mb-0">
+                                            Inventory history could not be loaded.
+                                        </p>
+                                    }
+                                    else if (transactions.Count == 0)
+                                    {
+                                        <i class="bi bi-clock-history fs-3"></i>
+
+                                        <p class="mt-2 mb-0">
+                                            No inventory transactions
+                                            have been recorded yet.
+                                        </p>
+                                    }
+                                    else
+                                    {
+                                        <p class="mb-2">
+                                            No transactions match the
+                                            current filters.
+                                        </p>
+
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-secondary"
+                                                @onclick="ClearFilters">
+
+                                            Reset Filters
+                                        </button>
+                                    }
+
+                                </td>
+                            </tr>
+                        }
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <div class="px-3 py-2 border-top text-muted small">
+                Showing inventory history from the most recent
+                @HistoryLimit transactions.
+                All timestamps are displayed in UTC.
+            </div>
+
+        </div>
+    }
+
+</div>
+
+@code {
+
+    private const int HistoryLimit = 500;
+
+    private List<InventoryTransactionDto> transactions = new();
+
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    private string SearchTerm = string.Empty;
+    private string ReasonFilter = string.Empty;
+
+    private DateOnly? FromDate;
+    private DateOnly? ToDate;
+
+    private bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(SearchTerm) ||
+        !string.IsNullOrWhiteSpace(ReasonFilter) ||
+        FromDate.HasValue ||
+        ToDate.HasValue;
+
+    private bool HasInvalidDateRange =>
+        FromDate.HasValue &&
+        ToDate.HasValue &&
+        FromDate.Value > ToDate.Value;
+
+    private IEnumerable<InventoryTransactionDto> FilteredTransactions
+    {
+        get
+        {
+            if (HasInvalidDateRange)
+            {
+                return Enumerable.Empty<InventoryTransactionDto>();
+            }
+
+            return transactions
+                .Where(t =>
+                    MatchesSearch(t) &&
+                    MatchesReason(t) &&
+                    MatchesDateRange(t))
+                .OrderByDescending(t => t.Date)
+                .ThenByDescending(t => t.Id);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadHistoryAsync();
+    }
+
+    private async Task LoadHistoryAsync()
+    {
+        isLoading = true;
+        errorMessage = null;
+
+        try
+        {
+            transactions =
+                await StockService.GetRecentTransactionsAsync(
+                    HistoryLimit);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(
+                ex,
+                "Unable to load inventory history.");
+
+            transactions = new();
+
+            errorMessage =
+                "Unable to load inventory history. " +
+                "Please refresh and try again.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private bool MatchesSearch(
+        InventoryTransactionDto entry)
+    {
+        if (string.IsNullOrWhiteSpace(SearchTerm))
+        {
+            return true;
+        }
+
+        var term = SearchTerm.Trim();
+
+        return entry.IngredientName.Contains(
+                   term,
+                   StringComparison.OrdinalIgnoreCase)
+
+               || (entry.RecordedByName?.Contains(
+                   term,
+                   StringComparison.OrdinalIgnoreCase) ?? false)
+
+               || (entry.RecordedByUserId?.Contains(
+                   term,
+                   StringComparison.OrdinalIgnoreCase) ?? false);
+    }
+
+    private bool MatchesReason(
+        InventoryTransactionDto entry)
+    {
+        return string.IsNullOrWhiteSpace(ReasonFilter)
+            || entry.Reason == ReasonFilter;
+    }
+
+    private bool MatchesDateRange(
+        InventoryTransactionDto entry)
+    {
+        var date = DateOnly.FromDateTime(entry.Date);
+
+        return (!FromDate.HasValue ||
+                date >= FromDate.Value)
+
+            && (!ToDate.HasValue ||
+                date <= ToDate.Value);
+    }
+
+    private void ClearFilters()
+    {
+        SearchTerm = string.Empty;
+        ReasonFilter = string.Empty;
+        FromDate = null;
+        ToDate = null;
+    }
+
+    private static string GetRecordedBy(
+        InventoryTransactionDto entry)
+    {
+        if (!string.IsNullOrWhiteSpace(entry.RecordedByName))
+        {
+            return entry.RecordedByName;
+        }
+
+        return entry.RecordedByUserId ?? "Unknown";
+    }
+
+    private static string GetQuantityClass(decimal quantity)
+    {
+        return quantity switch
+        {
+            > 0 => "text-success",
+            < 0 => "text-danger",
+            _ => "text-muted"
+        };
+    }
+
+    private static string GetReasonBadgeClass(string reason)
+    {
+        return reason switch
+        {
+            TransactionReasons.Restock =>
+                "bg-success-subtle text-success border border-success-subtle",
+
+            TransactionReasons.Production =>
+                "bg-primary-subtle text-primary border border-primary-subtle",
+
+            TransactionReasons.Waste =>
+                "bg-danger-subtle text-danger border border-danger-subtle",
+
+            _ =>
+                "bg-secondary-subtle text-secondary border border-secondary-subtle"
+        };
+    }
+}
