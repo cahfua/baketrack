@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using BakeTrack.Endpoints;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -101,6 +102,8 @@ builder.Services.AddScoped<UserManagementService>();
 builder.Services.AddScoped<StockService>();
 builder.Services.AddScoped<WasteService>();
 builder.Services.AddScoped<ProductionService>();
+builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<CsvExportService>();
 
 var app = builder.Build();
 
@@ -162,6 +165,9 @@ app.MapPost("/account/logout", async (
     await signInManager.SignOutAsync();
     return Results.LocalRedirect("/login");
 }).RequireAuthorization();
+
+// Register Admin-only CSV report endpoints.
+app.MapReportEndpoints();
 
 // Serve static assets and configure Blazor components.
 app.MapStaticAssets();
