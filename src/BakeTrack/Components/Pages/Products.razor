@@ -67,7 +67,7 @@
         <!-- Summary Cards -->
         <div class="row g-3 mb-4">
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
                     <div class="bt-kpi-label">Total Products</div>
                     <div class="bt-kpi-value">@ProductList.Count</div>
                     <div class="bt-kpi-sub">Registered bakery items</div>
@@ -75,7 +75,7 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-info">
                     <div class="bt-kpi-label">Categories</div>
                     <div class="bt-kpi-value">@(ProductList.Select(p => p.Category).Distinct().Count())</div>
                     <div class="bt-kpi-sub">Active product groups</div>
@@ -83,9 +83,9 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-success">
                     <div class="bt-kpi-label">Ready Recipes</div>
-                    <div class="bt-kpi-value">@(ProductList.Count(p => p.IngredientCount > 0))</div>
+                    <div class="bt-kpi-value text-success">@(ProductList.Count(p => p.IngredientCount > 0))</div>
                     <div class="bt-kpi-sub">Products with ingredients configured</div>
                 </div>
             </div>
@@ -202,8 +202,10 @@
                                             <Authorized>
                                                 <button disabled="@(IsBusy || !DataLoaded)"
                                                         class="btn btn-sm btn-outline-danger"
+                                                        title="Delete product"
+                                                        aria-label="Delete @product.Name"
                                                         @onclick="() => ConfirmDelete(product)">
-                                                    <i class="bi bi-trash me-1"></i>Delete
+                                                    <i class="bi bi-trash"></i>
                                                 </button>
                                             </Authorized>
                                         </AuthorizeView>

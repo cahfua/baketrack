@@ -6,19 +6,23 @@
 
 <PageTitle>Dashboard | BakeTrack</PageTitle>
 
-<div class="dashboard">
+<div class="container-fluid px-0 pb-4">
 
-    <div class="dashboard-header d-flex flex-wrap justify-content-between align-items-start gap-2">
+    <div class="bt-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h1>Dashboard</h1>
-            <p class="mb-0">
-                Welcome back, <strong>@displayName</strong>.
-                Here's an overview of your bakery.
+            <h1 class="h2 fw-bold mb-1">Dashboard</h1>
+            <p class="text-muted mb-0">
+                Welcome back, <strong>@displayName</strong>. Here's your bakery overview for today.
             </p>
         </div>
-        <span class="badge @(isAdmin ? "text-bg-dark" : "text-bg-secondary") align-self-center">
-            @(isAdmin ? "Admin Access" : "Staff Access")
-        </span>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/ingredients" class="btn btn-outline-success btn-sm">
+                <i class="bi bi-truck me-1"></i>Restock Ingredients
+            </a>
+            <a href="/production" class="btn btn-primary btn-sm">
+                <i class="bi bi-clipboard-check me-1"></i>Record Production
+            </a>
+        </div>
     </div>
 
     @if (!string.IsNullOrEmpty(loadError))
@@ -28,99 +32,106 @@
         </div>
     }
 
-    <div class="row g-4 mt-2">
+    <div class="row g-3 mb-4">
 
-        <div class="col-md-6 col-xl-3">
-            <div class="dashboard-card">
-                <div class="card-icon">
-                    <i class="bi bi-box-seam"></i>
+        <div class="col-6 col-xl-3">
+            <div class="bt-kpi-card bt-kpi-accent-primary">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="bt-kpi-label">Ingredients</div>
+                        <div class="bt-kpi-value">@summary.TotalIngredients</div>
+                    </div>
+                    <i class="bi bi-box-seam fs-4" style="color: var(--bt-primary);"></i>
                 </div>
-                <h3>Ingredients</h3>
-                <p class="card-value">@summary.TotalIngredients</p>
-                <span>Total ingredients tracked</span>
+                <div class="bt-kpi-sub">Total tracked in stock</div>
             </div>
         </div>
 
-        <div class="col-md-6 col-xl-3">
-            <div class="dashboard-card">
-                <div class="card-icon">
-                    <i class="bi bi-exclamation-triangle"></i>
+        <div class="col-6 col-xl-3">
+            <div class="bt-kpi-card @(summary.LowStockCount > 0 ? "bt-kpi-accent-warning" : "bt-kpi-accent-success")">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="bt-kpi-label">Low Stock</div>
+                        <div class="bt-kpi-value @(summary.LowStockCount > 0 ? "text-warning-emphasis" : "text-success")">@summary.LowStockCount</div>
+                    </div>
+                    <i class="bi bi-exclamation-triangle fs-4 @(summary.LowStockCount > 0 ? "text-warning" : "text-success")"></i>
                 </div>
-                <h3>Low Stock</h3>
-                <p class="card-value">@summary.LowStockCount</p>
-                <span>Ingredients needing attention</span>
+                <div class="bt-kpi-sub">@(summary.LowStockCount > 0 ? "Needs restocking" : "All levels healthy")</div>
             </div>
         </div>
 
-        <div class="col-md-6 col-xl-3">
-            <div class="dashboard-card">
-                <div class="card-icon">
-                    <i class="bi bi-basket"></i>
+        <div class="col-6 col-xl-3">
+            <div class="bt-kpi-card bt-kpi-accent-info">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="bt-kpi-label">Products</div>
+                        <div class="bt-kpi-value">@summary.TotalProducts</div>
+                    </div>
+                    <i class="bi bi-bag fs-4 text-info-emphasis"></i>
                 </div>
-                <h3>Products</h3>
-                <p class="card-value">@summary.TotalProducts</p>
-                <span>Products registered</span>
+                <div class="bt-kpi-sub">Bakery items &amp; recipes</div>
             </div>
         </div>
 
-        <div class="col-md-6 col-xl-3">
-            <div class="dashboard-card">
-                <div class="card-icon">
-                    <i class="bi bi-clipboard-check"></i>
+        <div class="col-6 col-xl-3">
+            <div class="bt-kpi-card bt-kpi-accent-success">
+                <div class="d-flex justify-content-between align-items-start">
+                    <div>
+                        <div class="bt-kpi-label">Today's Production</div>
+                        <div class="bt-kpi-value">@summary.TodayProductionCount</div>
+                    </div>
+                    <i class="bi bi-clipboard-check fs-4 text-success"></i>
                 </div>
-                <h3>Production</h3>
-                <p class="card-value">@summary.TodayProductionCount</p>
-                <span>Items produced today</span>
+                <div class="bt-kpi-sub">Batches recorded today</div>
             </div>
         </div>
 
     </div>
 
-    <section class="dashboard-section mt-5"
-             aria-labelledby="ingredient-alerts-heading">
-        <h2 id="ingredient-alerts-heading">Ingredient Alerts</h2>
-        <p>
-            Current inventory information.
-            Reload the dashboard after making changes to update these lists.
-        </p>
+    <section class="mb-4" aria-labelledby="ingredient-alerts-heading">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 id="ingredient-alerts-heading" class="h5 fw-bold mb-0">Stock &amp; Expiry Alerts</h2>
+        </div>
 
         @if (isLoading)
         {
-            <p role="status">Loading ingredient alerts...</p>
+            <div class="bt-surface p-4 text-center text-muted" role="status">Loading ingredient alerts...</div>
         }
         else if (alerts is null)
         {
-            <p>Ingredient alerts are unavailable right now.</p>
+            <div class="bt-surface p-4 text-muted">Ingredient alerts are unavailable right now.</div>
         }
         else
         {
-            <div class="row g-4">
+            <div class="row g-3">
                 <div class="col-lg-6">
-                    <div class="card h-100">
-                        <div class="card-body">
-                            <h3 class="h5">
-                                Low Stock
-                                <span class="badge text-bg-warning">
-                                    @alerts.LowStock.Count
-                                </span>
-                            </h3>
-                            <p class="text-muted small">
-                                Ingredients at or below their minimum stock level.
-                            </p>
+                    <div class="bt-surface h-100 d-flex flex-column">
+                        <div class="px-3 py-3 border-bottom d-flex justify-content-between align-items-center">
+                            <div>
+                                <h3 class="h6 fw-bold mb-0">
+                                    Low Stock
+                                    <span class="badge @(alerts.LowStock.Count > 0 ? "bg-warning text-dark" : "bg-success-subtle text-success border border-success-subtle") ms-1">
+                                        @alerts.LowStock.Count
+                                    </span>
+                                </h3>
+                                <small class="text-muted">At or below minimum stock level</small>
+                            </div>
+                            <a href="/ingredients" class="btn btn-sm btn-outline-primary">Manage →</a>
+                        </div>
 
+                        <div class="p-3 flex-grow-1">
                             @if (alerts.LowStock.Count == 0)
                             {
-                                <p class="mb-0">
-                                    No ingredients are currently low on stock.
-                                </p>
+                                <div class="text-success small d-flex align-items-center gap-2 py-2">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    <span>All ingredients are above minimum stock levels.</span>
+                                </div>
                             }
                             else
                             {
                                 <div class="table-responsive">
-                                    <table class="table table-sm align-middle">
-                                        <caption class="visually-hidden">
-                                            Ingredients at or below minimum stock
-                                        </caption>
+                                    <table class="table table-sm align-middle mb-0">
+                                        <caption class="visually-hidden">Ingredients at or below minimum stock</caption>
                                         <thead>
                                             <tr>
                                                 <th scope="col">Ingredient</th>
@@ -132,14 +143,12 @@
                                             @foreach (var item in alerts.LowStock)
                                             {
                                                 <tr>
-                                                    <td>@item.Name</td>
-                                                    <td>
-                                                        @item.QuantityInStock.ToString("0.###")
-                                                        @item.Unit
+                                                    <td class="fw-semibold">@item.Name</td>
+                                                    <td class="text-danger fw-semibold">
+                                                        @item.QuantityInStock.ToString("0.###") @item.Unit
                                                     </td>
-                                                    <td>
-                                                        @item.LowStockThreshold.ToString("0.###")
-                                                        @item.Unit
+                                                    <td class="text-muted">
+                                                        @item.LowStockThreshold.ToString("0.###") @item.Unit
                                                     </td>
                                                 </tr>
                                             }
@@ -147,59 +156,54 @@
                                     </table>
                                 </div>
                             }
-
-                            <a href="/ingredients" class="d-inline-block mt-3">
-                                Manage ingredients →
-                            </a>
                         </div>
                     </div>
                 </div>
 
                 <div class="col-lg-6">
-                    <div class="card h-100">
-                        <div class="card-body">
-                            <h3 class="h5">
-                                Expiring Soon
-                                <span class="badge text-bg-warning">
-                                    @alerts.ExpiringSoon.Count
-                                </span>
-                            </h3>
-                            <p class="text-muted small">
-                                Expiry dates from today through the next
-                                @DashboardService.ExpiringSoonDays days, using UTC dates.
-                                Already expired ingredients are excluded.
-                            </p>
+                    <div class="bt-surface h-100 d-flex flex-column">
+                        <div class="px-3 py-3 border-bottom d-flex justify-content-between align-items-center">
+                            <div>
+                                <h3 class="h6 fw-bold mb-0">
+                                    Expiring Soon
+                                    <span class="badge @(alerts.ExpiringSoon.Count > 0 ? "bg-danger" : "bg-success-subtle text-success border border-success-subtle") ms-1">
+                                        @alerts.ExpiringSoon.Count
+                                    </span>
+                                </h3>
+                                <small class="text-muted">Expiring within the next @DashboardService.ExpiringSoonDays days</small>
+                            </div>
+                            <a href="/ingredients" class="btn btn-sm btn-outline-primary">Review →</a>
+                        </div>
 
+                        <div class="p-3 flex-grow-1">
                             @if (alerts.ExpiringSoon.Count == 0)
                             {
-                                <p class="mb-0">
-                                    No ingredients are expiring within this window.
-                                </p>
+                                <div class="text-success small d-flex align-items-center gap-2 py-2">
+                                    <i class="bi bi-check-circle-fill"></i>
+                                    <span>No ingredients are expiring in the next @DashboardService.ExpiringSoonDays days.</span>
+                                </div>
                             }
                             else
                             {
                                 <div class="table-responsive">
-                                    <table class="table table-sm align-middle">
-                                        <caption class="visually-hidden">
-                                            Ingredients expiring soon
-                                        </caption>
+                                    <table class="table table-sm align-middle mb-0">
+                                        <caption class="visually-hidden">Ingredients expiring soon</caption>
                                         <thead>
                                             <tr>
                                                 <th scope="col">Ingredient</th>
                                                 <th scope="col">Available</th>
-                                                <th scope="col">Expiry date</th>
+                                                <th scope="col">Expiry Date</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             @foreach (var item in alerts.ExpiringSoon)
                                             {
                                                 <tr>
-                                                    <td>@item.Name</td>
+                                                    <td class="fw-semibold">@item.Name</td>
                                                     <td>
-                                                        @item.QuantityInStock.ToString("0.###")
-                                                        @item.Unit
+                                                        @item.QuantityInStock.ToString("0.###") @item.Unit
                                                     </td>
-                                                    <td>
+                                                    <td class="text-warning-emphasis fw-medium">
                                                         @(item.ExpiryDate?.ToString("dd MMM yyyy"))
                                                     </td>
                                                 </tr>
@@ -208,10 +212,6 @@
                                     </table>
                                 </div>
                             }
-
-                            <a href="/ingredients" class="d-inline-block mt-3">
-                                Review ingredients →
-                            </a>
                         </div>
                     </div>
                 </div>
@@ -219,39 +219,54 @@
         }
     </section>
 
-    <div class="dashboard-section mt-5">
-        <h2>Getting Started</h2>
-        <p>Use the navigation menu to manage your bakery operations.</p>
+    <section aria-labelledby="workflow-heading">
+        <div class="mb-3">
+            <h2 id="workflow-heading" class="h5 fw-bold mb-0">How BakeTrack Works</h2>
+            <small class="text-muted">Follow the daily bakery workflow from raw ingredients to production and reports.</small>
+        </div>
 
-        <div class="row g-3 mt-2">
-            <div class="col-md-4">
-                <div class="quick-link">
-                    <i class="bi bi-box-seam"></i>
-                    <h4>Manage Ingredients</h4>
-                    <p>Add ingredients and monitor stock levels.</p>
-                    <a href="/ingredients">View Ingredients →</a>
-                </div>
+        <div class="row g-3">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <a href="/ingredients" class="bt-workflow-step">
+                    <span class="bt-step-num">1</span>
+                    <div>
+                        <div class="fw-semibold mb-1">Stock Ingredients</div>
+                        <div class="small text-muted">Add raw materials &amp; log supplier deliveries (+).</div>
+                    </div>
+                </a>
             </div>
 
-            <div class="col-md-4">
-                <div class="quick-link">
-                    <i class="bi bi-bag"></i>
-                    <h4>Manage Products</h4>
-                    <p>Manage bakery products and their recipes.</p>
-                    <a href="/products">View Products →</a>
-                </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <a href="/products" class="bt-workflow-step">
+                    <span class="bt-step-num">2</span>
+                    <div>
+                        <div class="fw-semibold mb-1">Build Recipes</div>
+                        <div class="small text-muted">Define products, batch yields &amp; required ingredients.</div>
+                    </div>
+                </a>
             </div>
 
-            <div class="col-md-4">
-                <div class="quick-link">
-                    <i class="bi bi-clipboard-check"></i>
-                    <h4>Track Production</h4>
-                    <p>Record daily bakery production.</p>
-                    <a href="/production">View Production →</a>
-                </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <a href="/production" class="bt-workflow-step">
+                    <span class="bt-step-num">3</span>
+                    <div>
+                        <div class="fw-semibold mb-1">Record Production</div>
+                        <div class="small text-muted">Bake batches &amp; auto-deduct recipe ingredients (−).</div>
+                    </div>
+                </a>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <a href="/inventory-history" class="bt-workflow-step">
+                    <span class="bt-step-num">4</span>
+                    <div>
+                        <div class="fw-semibold mb-1">Audit &amp; Waste</div>
+                        <div class="small text-muted">Review every movement, log spoilage &amp; export CSVs.</div>
+                    </div>
+                </a>
             </div>
         </div>
-    </div>
+    </section>
 
 </div>
 

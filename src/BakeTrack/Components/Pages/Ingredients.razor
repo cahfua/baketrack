@@ -63,7 +63,7 @@
         <!-- Summary Cards -->
         <div class="row g-3 mb-4">
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
                     <div class="bt-kpi-label">Total Ingredients</div>
                     <div class="bt-kpi-value">@ingredients.Count</div>
                     <div class="bt-kpi-sub">Tracked in inventory</div>
@@ -71,29 +71,19 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card @(lowStockCount > 0 ? "bt-kpi-accent-warning" : "bt-kpi-accent-success")">
                     <div class="bt-kpi-label">Low Stock Alerts</div>
-                    <div class="bt-kpi-value @(lowStockCount > 0 ? "text-warning-emphasis" : "")">@lowStockCount</div>
+                    <div class="bt-kpi-value @(lowStockCount > 0 ? "text-warning-emphasis" : "text-success")">@lowStockCount</div>
                     <div class="bt-kpi-sub">At or below minimum level</div>
                 </div>
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card @(expiryAttentionCount > 0 ? "bt-kpi-accent-danger" : "bt-kpi-accent-success")">
                     <div class="bt-kpi-label">Expiry Attention</div>
-                    <div class="bt-kpi-value @(expiryAttentionCount > 0 ? "text-danger" : "")">@expiryAttentionCount</div>
+                    <div class="bt-kpi-value @(expiryAttentionCount > 0 ? "text-danger" : "text-success")">@expiryAttentionCount</div>
                     <div class="bt-kpi-sub">Expired or expiring within 7 days</div>
                 </div>
-            </div>
-        </div>
-
-        <!-- Quick Action Guide -->
-        <div class="bt-preview-strip d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 small">
-            <div>
-                <strong>Stock guide:</strong>
-                Use <span class="badge text-bg-success">+ Delivery</span> when supplies arrive,
-                <span class="badge text-bg-secondary">Adjust</span> to fix a physical count (+ or -),
-                and <a href="/waste">Waste &amp; Reports</a> for spoiled items.
             </div>
         </div>
 
@@ -211,15 +201,15 @@
                                 <td class="text-end">
                                     <div class="d-flex flex-wrap justify-content-end gap-1" role="group" aria-label="Actions for @item.Name">
                                         <button type="button"
-                                                class="btn btn-sm btn-outline-success"
+                                                class="btn btn-sm btn-success"
                                                 title="Record incoming supplier delivery (+)"
                                                 disabled="@(isSaving || isLoading)"
                                                 @onclick="() => StartMovement(item, false)">
-                                            <i class="bi bi-truck me-1"></i>+ Delivery
+                                            <i class="bi bi-plus-lg me-1"></i>Delivery
                                         </button>
 
                                         <button type="button"
-                                                class="btn btn-sm btn-outline-secondary"
+                                                class="btn btn-sm btn-outline-warning text-dark"
                                                 title="Correct inventory count (+ or -)"
                                                 disabled="@(isSaving || isLoading)"
                                                 @onclick="() => StartMovement(item, true)">
@@ -231,7 +221,7 @@
                                                 title="View stock movement history"
                                                 disabled="@(isSaving || isLoading)"
                                                 @onclick="() => ShowHistoryAsync(item)">
-                                            <i class="bi bi-clock-history me-1"></i>History
+                                            <i class="bi bi-clock-history"></i>
                                         </button>
 
                                         <button type="button"
@@ -239,16 +229,17 @@
                                                 title="Edit ingredient details"
                                                 disabled="@(isSaving || isLoading)"
                                                 @onclick="() => StartEdit(item)">
-                                            <i class="bi bi-pencil me-1"></i>Edit
+                                            <i class="bi bi-pencil"></i>
                                         </button>
 
                                         <AuthorizeView Roles="@AppRoles.Admin">
                                             <button type="button"
                                                     class="btn btn-sm btn-outline-danger"
                                                     title="Delete ingredient"
+                                                    aria-label="Delete @item.Name"
                                                     disabled="@(isSaving || isLoading)"
                                                     @onclick="() => RequestDelete(item)">
-                                                <i class="bi bi-trash me-1"></i>Delete
+                                                <i class="bi bi-trash"></i>
                                             </button>
                                         </AuthorizeView>
                                     </div>
@@ -281,7 +272,7 @@
     @if (showForm)
     {
         <div class="modal d-block bt-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ingredientFormTitle">
-            <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content bt-modal-content">
                     <div class="modal-header">
                         <div>
@@ -289,7 +280,7 @@
                                 @(isEditing ? "Edit Ingredient" : "Add New Ingredient")
                             </h2>
                             <small class="text-muted">
-                                Set the ingredient name, unit, low-stock threshold, and optional expiry date.
+                                @(isEditing ? "Update ingredient details and alert threshold." : "Starts at 0 stock — log deliveries after saving.")
                             </small>
                         </div>
                         <button type="button" class="btn-close" aria-label="Close form" disabled="@isSaving" @onclick="CancelForm"></button>
@@ -301,20 +292,20 @@
                         <div class="modal-body">
                             @if (!string.IsNullOrEmpty(formError))
                             {
-                                <div class="alert alert-danger" role="alert">@formError</div>
+                                <div class="alert alert-danger py-2 small" role="alert">@formError</div>
                             }
 
                             <fieldset disabled="@isSaving">
                                 <div class="row g-3">
-                                    <div class="col-12 col-md-7">
-                                        <label for="ingredient-name" class="form-label">Name <span class="text-danger">*</span></label>
+                                    <div class="col-12 col-sm-7">
+                                        <label for="ingredient-name" class="form-label small fw-semibold mb-1">Name <span class="text-danger">*</span></label>
                                         <InputText id="ingredient-name" class="form-control" @bind-Value="formModel.Name" placeholder="e.g., Bread Flour" />
                                         <ValidationMessage For="() => formModel.Name" />
                                     </div>
 
-                                    <div class="col-12 col-md-5">
-                                        <label for="ingredient-unit" class="form-label">Unit <span class="text-danger">*</span></label>
-                                        <InputText id="ingredient-unit" class="form-control" list="unit-suggestions" @bind-Value="formModel.Unit" placeholder="e.g., kg, g, L, units" />
+                                    <div class="col-12 col-sm-5">
+                                        <label for="ingredient-unit" class="form-label small fw-semibold mb-1">Unit <span class="text-danger">*</span></label>
+                                        <InputText id="ingredient-unit" class="form-control" list="unit-suggestions" @bind-Value="formModel.Unit" placeholder="kg, g, L, units" />
                                         <datalist id="unit-suggestions">
                                             <option value="kg" />
                                             <option value="g" />
@@ -327,41 +318,38 @@
                                         <ValidationMessage For="() => formModel.Unit" />
                                     </div>
 
-                                    <div class="col-12 col-sm-6 col-md-4">
-                                        <label for="ingredient-qty" class="form-label">Current Stock</label>
-                                        <InputNumber id="ingredient-qty" class="form-control bg-light" readonly step="any"
-                                                     @bind-Value="formModel.QuantityInStock"
-                                                     ParsingErrorMessage="Quantity must be a valid number." />
-                                        <small class="text-muted">
-                                            @(isEditing
-                                                ? "Change stock via + Delivery or Adjust so every movement is logged."
-                                                : "Starts at 0. Record initial stock with + Delivery after saving.")
-                                        </small>
-                                    </div>
-
-                                    <div class="col-12 col-sm-6 col-md-4">
-                                        <label for="ingredient-threshold" class="form-label">Minimum Stock Level <span class="text-danger">*</span></label>
+                                    <div class="col-6">
+                                        <label for="ingredient-threshold" class="form-label small fw-semibold mb-1">Min Stock Alert <span class="text-danger">*</span></label>
                                         <InputNumber id="ingredient-threshold" class="form-control" step="any"
                                                      @bind-Value="formModel.LowStockThreshold"
                                                      ParsingErrorMessage="Minimum stock level must be a valid number." />
-                                        <small class="text-muted">Triggers Low Stock alert.</small>
                                         <ValidationMessage For="() => formModel.LowStockThreshold" />
                                     </div>
 
-                                    <div class="col-12 col-md-4">
-                                        <label for="ingredient-expiry" class="form-label">Expiry Date (Optional)</label>
+                                    <div class="col-6">
+                                        <label for="ingredient-expiry" class="form-label small fw-semibold mb-1">Expiry Date</label>
                                         <InputDate id="ingredient-expiry" class="form-control" @bind-Value="formModel.ExpiryDate" />
                                         <ValidationMessage For="() => formModel.ExpiryDate" />
                                     </div>
+
+                                    @if (isEditing)
+                                    {
+                                        <div class="col-12">
+                                            <div class="bt-preview-strip d-flex justify-content-between align-items-center py-2">
+                                                <span class="small text-muted">Current Stock</span>
+                                                <span class="fw-bold">@formModel.QuantityInStock.ToString("0.###") @formModel.Unit</span>
+                                            </div>
+                                        </div>
+                                    }
                                 </div>
                             </fieldset>
                         </div>
 
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelForm" disabled="@isSaving">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelForm" disabled="@isSaving">
                                 Cancel
                             </button>
-                            <button type="submit" class="btn btn-primary" disabled="@isSaving">
+                            <button type="submit" class="btn btn-primary btn-sm" disabled="@isSaving">
                                 @(isSaving ? "Saving..." : (isEditing ? "Save Changes" : "Save Ingredient"))
                             </button>
                         </div>
@@ -400,46 +388,30 @@
                                         class="btn btn-sm @(!isAdjustment ? "btn-success" : "btn-outline-secondary")"
                                         disabled="@isSaving"
                                         @onclick="() => SwitchMovementMode(false)">
-                                    <i class="bi bi-truck me-1"></i>+ Delivery (Restock)
+                                    <i class="bi bi-plus-circle me-1"></i>Delivery (+)
                                 </button>
                                 <button type="button"
-                                        class="btn btn-sm @(isAdjustment ? "btn-dark" : "btn-outline-secondary")"
+                                        class="btn btn-sm @(isAdjustment ? "btn-warning text-dark fw-semibold" : "btn-outline-secondary")"
                                         disabled="@isSaving"
                                         @onclick="() => SwitchMovementMode(true)">
-                                    <i class="bi bi-sliders me-1"></i>± Adjust Count
+                                    <i class="bi bi-sliders me-1"></i>Adjust (+ / −)
                                 </button>
-                            </div>
-
-                            <div class="alert @(isAdjustment ? "alert-secondary" : "alert-success") py-2 small mb-3">
-                                @if (isAdjustment)
-                                {
-                                    <span>
-                                        Use <strong>Adjust Count</strong> to fix discrepancies after a physical inventory check (+ to add, - to subtract).
-                                        For spoiled or damaged stock, use <a href="/waste">Waste &amp; Reports</a>.
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span>
-                                        Use <strong>Delivery</strong> when new stock arrives from a supplier or purchase. Always increases inventory.
-                                    </span>
-                                }
                             </div>
 
                             @if (!string.IsNullOrEmpty(movementError))
                             {
-                                <div class="alert alert-danger" role="alert">@movementError</div>
+                                <div class="alert alert-danger py-2 small" role="alert">@movementError</div>
                             }
 
                             <fieldset disabled="@isSaving">
-                                <label for="stock-change" class="form-label">
-                                    @(isAdjustment ? "Quantity adjustment" : "Quantity received") (@movementIngredient.Unit)
+                                <label for="stock-change" class="form-label small fw-semibold mb-1">
+                                    @(isAdjustment ? "Adjustment amount (+ to add, − to subtract)" : "Quantity received") (@movementIngredient.Unit)
                                 </label>
                                 <InputNumber id="stock-change" class="form-control" step="0.001" @bind-Value="movement.Quantity" />
                                 <small class="text-muted d-block mt-1">
                                     @(isAdjustment
-                                        ? "Enter a positive number to add stock or a negative number (e.g., -0.5) to subtract."
-                                        : "Enter a positive quantity received (at least 0.001).")
+                                        ? "Positive adds stock; negative (e.g. -0.5) subtracts stock."
+                                        : "Always adds to current stock.")
                                 </small>
 
                                 <!-- Live Stock Preview -->
@@ -467,10 +439,10 @@
                         </div>
 
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-outline-secondary" @onclick="CancelMovement" disabled="@isSaving">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" @onclick="CancelMovement" disabled="@isSaving">
                                 Cancel
                             </button>
-                            <button type="submit" class="btn @(isAdjustment ? "btn-primary" : "btn-success")" disabled="@isSaving">
+                            <button type="submit" class="btn btn-sm @(isAdjustment ? "btn-warning text-dark fw-semibold" : "btn-success")" disabled="@isSaving">
                                 @(isSaving ? "Saving..." : (isAdjustment ? "Save Adjustment" : "Record Delivery"))
                             </button>
                         </div>

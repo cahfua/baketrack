@@ -7,9 +7,9 @@
 <PageTitle>Users | BakeTrack</PageTitle>
 
 <div class="container-fluid px-0 pb-4">
-    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+    <div class="bt-page-header d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
         <div>
-            <h1 class="mb-1">User Management</h1>
+            <h1 class="h2 fw-bold mb-1">User Management</h1>
             <p class="text-muted mb-0">Create bakery accounts, assign roles, and manage access.</p>
         </div>
         @if (activePanel == PanelMode.None)
@@ -207,7 +207,7 @@
     }
     else
     {
-        <div class="card shadow-sm">
+        <div class="bt-surface overflow-hidden">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
                     <thead class="table-light">
@@ -259,17 +259,17 @@
                                 </td>
                                 <td class="text-muted small">@user.CreatedAtUtc.ToString("yyyy-MM-dd")</td>
                                 <td class="text-end">
-                                    <div class="btn-group btn-group-sm" role="group" aria-label="Actions for @user.Email">
-                                        <button type="button" class="btn btn-outline-primary" @onclick="() => StartEdit(user)">
-                                            Edit
+                                    <div class="d-flex flex-wrap justify-content-end gap-1" role="group" aria-label="Actions for @user.Email">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(user)">
+                                            <i class="bi bi-pencil me-1"></i>Edit
                                         </button>
-                                        <button type="button" class="btn btn-outline-secondary" @onclick="() => StartResetPassword(user)">
-                                            Reset Password
+                                        <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => StartResetPassword(user)">
+                                            <i class="bi bi-key me-1"></i>Reset Password
                                         </button>
                                         @if (user.IsActive)
                                         {
                                             <button type="button"
-                                                    class="btn btn-outline-danger"
+                                                    class="btn btn-sm btn-outline-danger"
                                                     disabled="@(isSelf || isSaving)"
                                                     title="@(isSelf ? "You cannot deactivate your own account." : "Deactivate account")"
                                                     @onclick="() => ToggleActiveAsync(user, false)">
@@ -279,7 +279,7 @@
                                         else
                                         {
                                             <button type="button"
-                                                    class="btn btn-outline-success"
+                                                    class="btn btn-sm btn-outline-success"
                                                     disabled="@isSaving"
                                                     @onclick="() => ToggleActiveAsync(user, true)">
                                                 Activate

@@ -27,9 +27,9 @@
             </p>
         </div>
 
-        <button type="button" class="btn btn-primary" disabled="@(isSaving || isLoadingIngredients)"
+        <button type="button" class="btn btn-danger" disabled="@(isSaving || isLoadingIngredients)"
                 @onclick="OpenWasteForm">
-            <i class="bi bi-plus-lg me-1"></i>
+            <i class="bi bi-trash me-1"></i>
             Record Waste
         </button>
     </div>
@@ -59,72 +59,60 @@
     <!-- Report Date Filters -->
     <div class="bt-surface p-3 mb-4">
 
-        <h2 class="h6 fw-semibold mb-3">
-            Report Date Range
-        </h2>
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="h6 fw-semibold mb-0">
+                Report Date Range
+            </h2>
 
-        <div class="row g-3 align-items-end">
+            <div class="d-flex flex-wrap gap-1">
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isLoadingReports"
+                        @onclick="() => SetDateRangeAsync(1)">
+                    Today
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isLoadingReports"
+                        @onclick="() => SetDateRangeAsync(7)">
+                    Last 7 Days
+                </button>
+                <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isLoadingReports"
+                        @onclick="() => SetDateRangeAsync(30)">
+                    Last 30 Days
+                </button>
+            </div>
+        </div>
 
-            <div class="col-12 col-md-3">
-                <label for="report-from-date" class="form-label">
-                    From Date (UTC)
+        <div class="row g-2 align-items-end">
+
+            <div class="col-6 col-md-4">
+                <label for="report-from-date" class="form-label small fw-semibold mb-1">
+                    From
                 </label>
-
                 <input id="report-from-date" type="date" class="form-control" @bind="FromDate"
                        disabled="@isLoadingReports" />
             </div>
 
-            <div class="col-12 col-md-3">
-                <label for="report-to-date" class="form-label">
-                    To Date (UTC)
+            <div class="col-6 col-md-4">
+                <label for="report-to-date" class="form-label small fw-semibold mb-1">
+                    To
                 </label>
-
                 <input id="report-to-date" type="date" class="form-control" @bind="ToDate"
                        disabled="@isLoadingReports" />
             </div>
 
-            <div class="col-12 col-md-3 d-grid">
+            <div class="col-6 col-md-2 d-grid">
                 <button type="button" class="btn btn-primary" disabled="@isLoadingReports" @onclick="LoadReportsAsync">
-
                     <i class="bi bi-funnel me-1"></i>
-                    @(isLoadingReports ? "Loading..." : "Apply Date Range")
+                    @(isLoadingReports ? "Loading..." : "Apply")
                 </button>
             </div>
 
-            <div class="col-12 col-md-3 d-grid">
+            <div class="col-6 col-md-2 d-grid">
                 <button type="button" class="btn btn-outline-secondary" disabled="@isLoadingReports"
                         @onclick="ResetDatesAsync">
-
-                    Reset Dates
+                    Reset
                 </button>
             </div>
 
         </div>
-
-        <!-- Quick Date Ranges -->
-        <div class="d-flex flex-wrap gap-2 mt-3">
-
-            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isLoadingReports"
-                    @onclick="() => SetDateRangeAsync(1)">
-                Today
-            </button>
-
-            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isLoadingReports"
-                    @onclick="() => SetDateRangeAsync(7)">
-                Last 7 Days
-            </button>
-
-            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@isLoadingReports"
-                    @onclick="() => SetDateRangeAsync(30)">
-                Last 30 Days
-            </button>
-
-        </div>
-
-        <p class="small text-muted mt-3 mb-0">
-            Date ranges include both the selected start and end dates.
-            Inventory and expiry reports always reflect current stock.
-        </p>
 
         @if (!string.IsNullOrWhiteSpace(reportError))
         {
@@ -147,7 +135,7 @@
         <div class="row g-3 mb-4">
 
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
 
                     <div class="bt-kpi-label">
                         Units Produced
@@ -165,7 +153,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
 
                     <div class="bt-kpi-label">
                         Production Events
@@ -183,7 +171,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
 
                     <div class="bt-kpi-label">
                         Consumption Events
@@ -201,7 +189,7 @@
             </div>
 
             <div class="col-12 col-sm-6 col-xl-3">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
 
                     <div class="bt-kpi-label">
                         Waste Events
@@ -249,7 +237,7 @@
 
             <div class="px-3 pt-3 border-bottom">
 
-                <ul class="nav nav-tabs border-0 flex-wrap" role="tablist" aria-label="Report type">
+                <ul class="nav nav-tabs bt-nav-tabs border-0 flex-wrap" role="tablist" aria-label="Report type">
 
                     <li class="nav-item" role="presentation">
                         <button type="button" role="tab" aria-selected="@(activeTab == "production" ? "true" : "false")"
@@ -918,10 +906,8 @@
                                                     </div>
 
                                                     <div class="fw-semibold text-danger">
-
-                                                        @((input.Quantity ?? 0m).ToString("0.###"))
+                                                        −@((input.Quantity ?? 0m).ToString("0.###"))
                                                         @selected.Unit
-
                                                     </div>
 
                                                 </div>
@@ -947,22 +933,11 @@
 
                                         @if (projectedStock < 0)
                                         {
-                                            <div class="alert alert-warning small">
-
-                                                The requested quantity exceeds
-                                                the available stock.
-
+                                            <div class="alert alert-warning py-2 small mb-0">
+                                                The requested quantity exceeds the available stock.
                                             </div>
                                         }
                                     }
-
-                                    <div class="alert alert-secondary small mb-0">
-
-                                        Saving deducts inventory and records
-                                        the Waste transaction reason, UTC
-                                        timestamp, and signed-in Admin.
-
-                                    </div>
 
                                 </fieldset>
                             }

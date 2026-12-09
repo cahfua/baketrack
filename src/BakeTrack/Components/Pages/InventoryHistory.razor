@@ -55,7 +55,7 @@
         <div class="row g-3 mb-4">
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-primary">
                     <div class="bt-kpi-label">
                         Recent Transactions
                     </div>
@@ -71,7 +71,7 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-success">
                     <div class="bt-kpi-label">
                         Deliveries
                     </div>
@@ -87,12 +87,12 @@
             </div>
 
             <div class="col-12 col-md-4">
-                <div class="bt-kpi-card">
+                <div class="bt-kpi-card bt-kpi-accent-info">
                     <div class="bt-kpi-label">
                         Production Deductions
                     </div>
 
-                    <div class="bt-kpi-value">
+                    <div class="bt-kpi-value text-info-emphasis">
                         @transactions.Count(t => t.Reason == TransactionReasons.Production)
                     </div>
 
@@ -161,8 +161,8 @@
 
                 <div class="col-6 col-md-2">
                     <label for="from-date"
-                           class="form-label">
-                        From Date (UTC)
+                           class="form-label small fw-semibold mb-1">
+                        From
                     </label>
 
                     <input id="from-date"
@@ -173,8 +173,8 @@
 
                 <div class="col-6 col-md-2">
                     <label for="to-date"
-                           class="form-label">
-                        To Date (UTC)
+                           class="form-label small fw-semibold mb-1">
+                        To
                     </label>
 
                     <input id="to-date"
